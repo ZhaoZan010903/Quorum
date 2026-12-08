@@ -60,12 +60,20 @@ pub fn build_cli_invocation(
         .cloned()
         .unwrap_or_else(|| perm_key.to_string());
 
+    let read_only_guard = if perm_key == "read-only" {
+        "【只读讨论与评审模式】严禁创建或修改项目文件，不要反复运行终端命令探测空目录，请直接基于上下文输出完整专业结论。\n"
+    } else {
+        ""
+    };
     let prompt_payload = if !req.system_prompt.trim().is_empty() && !is_resume {
         format!(
-            "[System Instructions]\n{}\n\n[Task]\n{}",
+            "[System Instructions]\n{}{}\n\n[Task]\n{}",
+            read_only_guard,
             req.system_prompt.trim(),
             req.prompt
         )
+    } else if !read_only_guard.is_empty() && !is_resume {
+        format!("{}{}", read_only_guard, req.prompt)
     } else {
         req.prompt.clone()
     };

@@ -93,12 +93,14 @@ class QuorumStore extends ChangeNotifier {
   String rtTopicDraft = '';
 
   // Editable Build & Visual Workflow launcher draft
+  List<SavedTeam> savedTeams = [];
+  String activeTeamId = '';
   List<WishTeamMember> buildDraftTeam = [];
   String buildPresetKey = 'standard';
   String buildWorkflowMode = 'leader_auto'; // leader_auto | user_defined
   String activeSavedWorkflowId = '';
   List<SavedWishWorkflow> savedWishWorkflows = [];
-  String buildWorkflowPreset = 'standard'; // standard | fast | deep_consensus
+  String buildWorkflowPreset = 'parallel_fullstack'; // parallel_fullstack | standard | fast | deep_consensus
   List<WishWorkflowNode> buildDraftNodes = [];
   String selectedDraftNodeId = '';
   String buildTargetMode = 'new_dir'; // new_dir | worktree | current_dir
@@ -246,6 +248,20 @@ class QuorumStore extends ChangeNotifier {
     return null;
   }
 
+  SavedTeam? get activeSavedTeam {
+    if (activeTeamId.isEmpty) return null;
+    for (final t in savedTeams) {
+      if (t.id == activeTeamId) return t;
+    }
+    return null;
+  }
+
+  String get activeTeamDisplayName {
+    final t = activeSavedTeam;
+    if (t != null) return t.name;
+    return '当前团队 (${buildDraftTeam.length}人)';
+  }
+
   SavedWishWorkflow? get activeSavedWorkflow {
     if (activeSavedWorkflowId.isEmpty) return null;
     for (final wf in savedWishWorkflows) {
@@ -259,6 +275,7 @@ class QuorumStore extends ChangeNotifier {
     final saved = activeSavedWorkflow;
     if (saved != null) return saved.name;
     return switch (buildWorkflowPreset) {
+      'parallel_fullstack' => '前后端并行流程图',
       'fast' => '极速 3 节点',
       'deep_consensus' => '深度共识 6 节点',
       _ => '标准 5 节点',
@@ -356,6 +373,10 @@ class QuorumStore extends ChangeNotifier {
         .whereType<Map<String, dynamic>>()
         .map(SavedWishWorkflow.fromJson)
         .toList();
+    savedTeams = ((data['savedTeams'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(SavedTeam.fromJson)
+        .toList();
     sessions = ((data['sessions'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(ChatSession.fromJson)
@@ -424,11 +445,17 @@ class QuorumStore extends ChangeNotifier {
       rtSynthesizerId = rtDraftParticipants.first.id;
     }
 
-    // 3. Build team & Visual Workflow nodes
+    // 3. Standalone Saved Teams & Build Team + Visual Flowchart nodes
+    activeTeamId = cfg?.activeTeamId ?? '';
+    if (activeTeamId.isEmpty && savedTeams.isNotEmpty) {
+      activeTeamId = savedTeams.first.id;
+    }
     if (cfg != null && cfg.wishTeam.isNotEmpty) {
       buildDraftTeam = cfg.wishTeam.map((m) => m.copy()).toList();
       buildAutopilot = cfg.autopilot;
       buildMaxHealRounds = cfg.maxHealRounds;
+    } else if (activeSavedTeam != null && activeSavedTeam!.members.isNotEmpty) {
+      buildDraftTeam = activeSavedTeam!.members.map((m) => m.copy()).toList();
     } else {
       try {
         buildDraftTeam = await api.wishTeamPreview(buildPresetKey);
@@ -992,6 +1019,252 @@ class QuorumStore extends ChangeNotifier {
     }
   }
 
+  // ─── Standalone Saved Teams Library (Team 1, Team 2, ...) ─────────────────
+
+  void selectSavedTeam(SavedTeam team) {
+    activeTeamId = team.id;
+    buildDraftTeam = team.members.map((m) => m.copy()).toList();
+    ensureSingleBuildLeader();
+    scheduleSaveProjectConfig();
+    showToast('已切换团队', '${team.name}（${team.members.length} 人）', 'info');
+    notifyListeners();
+  }
+
+  Future<SavedTeam?> saveCurrentAsNewTeam({
+    required String name,
+    String description = '',
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) {
+      showToast('请输入团队名称', '', 'warning');
+      return null;
+    }
+    ensureSingleBuildLeader();
+    final t = SavedTeam(
+      id: '',
+      name: cleanName,
+      description: description.trim(),
+      members: buildDraftTeam.map((m) => m.copy()).toList(),
+    );
+    try {
+      final saved = await api.saveTeam(t);
+      savedTeams.removeWhere((x) => x.id == saved.id);
+      savedTeams.add(saved);
+      activeTeamId = saved.id;
+      scheduleSaveProjectConfig();
+      showToast('已新建独立团队', saved.name, 'success');
+      notifyListeners();
+      return saved;
+    } catch (e) {
+      showToast('保存团队失败', e.toString(), 'error');
+      return null;
+    }
+  }
+
+  Future<void> updateActiveSavedTeam({String? newName, String? newDesc}) async {
+    final cur = activeSavedTeam;
+    if (cur == null) return;
+    ensureSingleBuildLeader();
+    final next = SavedTeam(
+      id: cur.id,
+      name: (newName ?? cur.name).trim(),
+      description: (newDesc ?? cur.description).trim(),
+      members: buildDraftTeam.map((m) => m.copy()).toList(),
+    );
+    try {
+      final saved = await api.saveTeam(next);
+      final idx = savedTeams.indexWhere((x) => x.id == saved.id);
+      if (idx >= 0) {
+        savedTeams[idx] = saved;
+      } else {
+        savedTeams.add(saved);
+      }
+      scheduleSaveProjectConfig();
+      showToast('已保存「${saved.name}」', '${saved.members.length} 名成员', 'success');
+      notifyListeners();
+    } catch (e) {
+      showToast('保存团队失败', e.toString(), 'error');
+    }
+  }
+
+  Future<void> deleteSavedTeam(String id) async {
+    if (savedTeams.length <= 1) {
+      showToast('至少保留 1 支团队', '', 'warning');
+      return;
+    }
+    try {
+      await api.deleteTeam(id);
+      savedTeams.removeWhere((x) => x.id == id);
+      if (activeTeamId == id && savedTeams.isNotEmpty) {
+        selectSavedTeam(savedTeams.first);
+      } else {
+        scheduleSaveProjectConfig();
+        notifyListeners();
+      }
+      showToast('已删除团队', '', 'info');
+    } catch (e) {
+      showToast('删除团队失败', e.toString(), 'error');
+    }
+  }
+
+  void quickAddRoleToTeam(String preset) {
+    final prov = usableProviders.isNotEmpty
+        ? usableProviders.first
+        : (aiProviders.isNotEmpty ? aiProviders.first : null);
+    final provId = prov?.id ?? 'agy';
+    final models = prov?.cleanModels ?? const <ModelOption>[];
+    final modelSlug = models.isNotEmpty
+        ? models[buildDraftTeam.length % models.length].slug
+        : (prov?.defaultModel ?? '');
+    final effort = prov?.defaultEffortForModel(modelSlug) ?? 'high';
+    final seq = buildDraftTeam.length + 1;
+
+    final ({
+      String key,
+      String title,
+      String perm,
+      String color,
+      String resp,
+      String deliv
+    }) spec = switch (preset) {
+      'frontend' => (
+          key: 'frontend_$seq',
+          title: '前端工程师',
+          perm: 'workspace-write',
+          color: '#4f46e5',
+          resp: '负责页面架构、视觉交互、样式系统与前端状态联动，与后端并行开发。',
+          deliv: '页面视图、样式与交互脚本',
+        ),
+      'backend' => (
+          key: 'backend_$seq',
+          title: '后端与逻辑工程师',
+          perm: 'workspace-write',
+          color: '#0f766e',
+          resp: '负责核心业务引擎、API/数据结构、存储与算法逻辑实现，遵守共享接口契约。',
+          deliv: '核心逻辑与数据模块',
+        ),
+      'designer' => (
+          key: 'designer_$seq',
+          title: '视觉与交互设计',
+          perm: 'workspace-write',
+          color: '#db2777',
+          resp: '负责设计系统、同心圆角、响应式布局与顺滑微动效，杜绝模板感。',
+          deliv: 'UI 原型与样式规范',
+        ),
+      'qa' => (
+          key: 'qa_$seq',
+          title: '独立测试验收',
+          perm: 'read-only',
+          color: '#b45309',
+          resp: '独立审查代码质量、构建命令、静态引用与边界异常并给出打分和修复指引。',
+          deliv: '结构化验收报告',
+        ),
+      _ => (
+          key: 'worker_$seq',
+          title: '专员 #$seq',
+          perm: 'workspace-write',
+          color: '#0284c7',
+          resp: '负责承担指定节点或模块的开发、联调与重构任务。',
+          deliv: '对应模块可运行代码',
+        ),
+    };
+
+    buildDraftTeam.add(WishTeamMember(
+      roleKey: spec.key,
+      roleTitle: spec.title,
+      isLeader: buildDraftTeam.isEmpty,
+      providerId: provId,
+      model: modelSlug,
+      effort: effort,
+      permissionMode: spec.perm,
+      enablePlugins: true,
+      responsibility: spec.resp,
+      deliverables: spec.deliv,
+      color: spec.color,
+    ));
+    ensureSingleBuildLeader();
+    scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  /// Ensures every node in `buildDraftNodes` has explicit `dependsOn` before adding a parallel branch.
+  void _materializeExplicitDepsIfLinear() {
+    final ids = buildDraftNodes.map((n) => n.id).toSet();
+    final hasExplicit = buildDraftNodes.any(
+      (n) => n.dependsOn.any((d) => d != n.id && ids.contains(d)),
+    );
+    if (!hasExplicit && buildDraftNodes.length > 1) {
+      for (int i = 1; i < buildDraftNodes.length; i++) {
+        buildDraftNodes[i].dependsOn = [buildDraftNodes[i - 1].id];
+      }
+    }
+  }
+
+  /// 1-click Fork: adds a parallel sibling node sharing the exact same upstream `dependsOn`!
+  /// Any downstream node that depended on `sibling` automatically merges the new branch too!
+  void addParallelBranchNode(WishWorkflowNode sibling) {
+    _materializeExplicitDepsIfLinear();
+    final coderKey = buildDraftTeam
+            .where((m) => !m.isLeader && m.roleKey != sibling.assigneeRole)
+            .firstOrNull
+            ?.roleKey ??
+        (buildDraftTeam.isNotEmpty ? buildDraftTeam.first.roleKey : 'coder');
+    final seq = buildDraftNodes.length + 1;
+    final newId = 'branch_${DateTime.now().millisecondsSinceEpoch % 10000}_$seq';
+    final branch = WishWorkflowNode(
+      id: newId,
+      name: '并行分支 #$seq',
+      kind: 'agent_step',
+      dependsOn: List<String>.from(sibling.dependsOn),
+      granularity: sibling.granularity,
+      leaderAuthoredPrompt: true,
+      assigneeRole: coderKey,
+      participantRoles: [coderKey],
+      permissionMode: 'workspace-write',
+      instruction: '与「${sibling.name}」同步并行执行，遵守共享接口契约互不覆盖文件',
+    );
+    final sibIdx = buildDraftNodes.indexWhere((n) => n.id == sibling.id);
+    if (sibIdx >= 0) {
+      buildDraftNodes.insert(sibIdx + 1, branch);
+    } else {
+      buildDraftNodes.add(branch);
+    }
+    // Automatically join into immediate downstream node(s) that depended on sibling!
+    for (final n in buildDraftNodes) {
+      if (n.id != newId && n.dependsOn.contains(sibling.id)) {
+        n.dependsOn.add(newId);
+      }
+    }
+    selectedDraftNodeId = newId;
+    scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  /// 1-click Append Downstream node connected directly from `parent`.
+  void addDownstreamNode(WishWorkflowNode parent, [String kind = 'agent_step']) {
+    _materializeExplicitDepsIfLinear();
+    final prevLen = buildDraftNodes.length;
+    addWorkflowNode(kind);
+    if (buildDraftNodes.length > prevLen) {
+      final created = buildDraftNodes.last;
+      created.dependsOn = [parent.id];
+      scheduleSaveProjectConfig();
+      notifyListeners();
+    }
+  }
+
+  void toggleNodeDependency(WishWorkflowNode node, String upstreamId) {
+    if (upstreamId == node.id) return;
+    _materializeExplicitDepsIfLinear();
+    if (node.dependsOn.contains(upstreamId)) {
+      node.dependsOn.remove(upstreamId);
+    } else {
+      node.dependsOn.add(upstreamId);
+    }
+    scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
   void setBuildWorkflowMode(String mode) {
     buildWorkflowMode =
         mode == 'user_defined' ? 'user_defined' : 'leader_auto';
@@ -1151,6 +1424,7 @@ class QuorumStore extends ChangeNotifier {
             ?.id ??
         (buildDraftNodes.isNotEmpty ? buildDraftNodes.first.id : '');
 
+    final lastId = buildDraftNodes.isNotEmpty ? buildDraftNodes.last.id : '';
     final seq = buildDraftNodes.length + 1;
     final id = '${kind}_${DateTime.now().millisecondsSinceEpoch % 10000}_$seq';
     final node = switch (kind) {
@@ -1158,9 +1432,12 @@ class QuorumStore extends ChangeNotifier {
           id: id,
           name: '圆桌共议',
           kind: 'roundtable',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'coarse',
+          leaderAuthoredPrompt: true,
           participantRoles: buildDraftTeam.map((m) => m.roleKey).toList(),
           synthesizerRole: leaderKey,
-          consensusMode: 'unanimous',
+          consensusMode: 'single_pass',
           maxRounds: 4,
           permissionMode: 'read-only',
         ),
@@ -1168,6 +1445,9 @@ class QuorumStore extends ChangeNotifier {
           id: id,
           name: 'Leader 拆解派工',
           kind: 'leader_plan',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'coarse',
+          leaderAuthoredPrompt: false,
           assigneeRole: leaderKey,
           requireApproval: true,
           permissionMode: 'read-only',
@@ -1176,6 +1456,9 @@ class QuorumStore extends ChangeNotifier {
           id: id,
           name: '并行模块开发',
           kind: 'parallel_dev',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'standard',
+          leaderAuthoredPrompt: true,
           participantRoles: workerKeys.isNotEmpty ? workerKeys : [leaderKey],
           permissionMode: 'workspace-write',
         ),
@@ -1183,6 +1466,9 @@ class QuorumStore extends ChangeNotifier {
           id: id,
           name: '质量检验与回环',
           kind: 'verify_gate',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'standard',
+          leaderAuthoredPrompt: true,
           assigneeRole: qaKey,
           runStaticChecks: true,
           useAiJudge: true,
@@ -1197,14 +1483,20 @@ class QuorumStore extends ChangeNotifier {
           id: id,
           name: '人工审阅闸门',
           kind: 'human_gate',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'coarse',
+          leaderAuthoredPrompt: false,
           gotoNodeId: devNodeId,
           instruction: '核对当前阶段产出与文件变更后放行，或填意见打回。',
           permissionMode: 'read-only',
         ),
       _ => WishWorkflowNode(
           id: id,
-          name: '专员执行节点',
+          name: '专员/多人协作节点',
           kind: 'agent_step',
+          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          granularity: 'standard',
+          leaderAuthoredPrompt: true,
           assigneeRole: coderKey,
           participantRoles: [coderKey],
           permissionMode: 'workspace-write',
@@ -1222,6 +1514,9 @@ class QuorumStore extends ChangeNotifier {
       return;
     }
     buildDraftNodes.removeWhere((n) => n.id == id);
+    for (final n in buildDraftNodes) {
+      n.dependsOn.remove(id);
+    }
     if (selectedDraftNodeId == id && buildDraftNodes.isNotEmpty) {
       selectedDraftNodeId = buildDraftNodes.first.id;
     }
@@ -1256,6 +1551,7 @@ class QuorumStore extends ChangeNotifier {
       defaultPermissionMode: old.defaultPermissionMode,
       defaultEnablePlugins: old.defaultEnablePlugins,
       roundtableParticipants: old.roundtableParticipants,
+      activeTeamId: activeTeamId,
       wishTeam: buildDraftTeam,
       workflowMode: buildWorkflowMode,
       savedWorkflowId: activeSavedWorkflowId,

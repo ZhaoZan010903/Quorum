@@ -5,6 +5,7 @@ import '../models/quorum_models.dart';
 import '../state/quorum_store.dart';
 import '../theme/quorum_theme.dart';
 import '../widgets/emil_motion.dart';
+import '../widgets/flowchart_canvas.dart';
 import 'settings_screen.dart';
 
 /// Pure, Distraction-Free Quorum Workbench:
@@ -98,22 +99,29 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           group: '我保存的工作流',
         ),
       const QuorumSelectOption(
+        value: 'preset:parallel_fullstack',
+        label: '前后端并行流程图',
+        subtitle: '圆桌定案 → 前端 ∥ 后端同步并行 → 汇合联调 → QA回环',
+        badge: '并行DAG',
+        group: '内置流程图模板',
+      ),
+      const QuorumSelectOption(
         value: 'preset:standard',
         label: '标准 5 节点',
         subtitle: '圆桌共议 → 派工 → 并行开发 → 联调 → 检验回环',
-        group: '内置固定流程',
+        group: '内置流程图模板',
       ),
       const QuorumSelectOption(
         value: 'preset:fast',
         label: '极速 3 节点',
         subtitle: '跳过圆桌：Leader 派工 → 并行开发 → 检验回环',
-        group: '内置固定流程',
+        group: '内置流程图模板',
       ),
       const QuorumSelectOption(
         value: 'preset:deep_consensus',
         label: '深度共识 6 节点',
         subtitle: '全员同意圆桌 + 派工确认 + 严格检验 + 终审闸门',
-        group: '内置固定流程',
+        group: '内置流程图模板',
       ),
     ];
 
@@ -290,6 +298,38 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                       s.touch();
                                     },
                                   ),
+                                  if (s.savedTeams.isNotEmpty)
+                                    QuorumSelect<String>(
+                                      value: s.savedTeams
+                                              .any((t) => t.id == s.activeTeamId)
+                                          ? s.activeTeamId
+                                          : s.savedTeams.first.id,
+                                      prefixLabel: '团队',
+                                      popoverWidth: 260,
+                                      options: [
+                                        for (final t in s.savedTeams)
+                                          QuorumSelectOption(
+                                            value: t.id,
+                                            label: t.name,
+                                            subtitle: t.description.isNotEmpty
+                                                ? t.description
+                                                : (t.leader != null
+                                                    ? 'Leader: ${t.leader!.roleTitle}'
+                                                    : '${t.members.length} 名成员'),
+                                            badge: '${t.members.length}人',
+                                            dotColor: c.brandTeal,
+                                            group: '独立团队库',
+                                          ),
+                                      ],
+                                      onChanged: (tid) {
+                                        final match = s.savedTeams
+                                            .where((x) => x.id == tid)
+                                            .firstOrNull;
+                                        if (match != null) {
+                                          s.selectSavedTeam(match);
+                                        }
+                                      },
+                                    ),
                                   QuorumSelect<String>(
                                     value: activeFlowKey,
                                     prefixLabel: '流程',
@@ -601,11 +641,18 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                       color: statusColorFor(run.status, c),
                       pulse: isRunning,
                       size: 8),
-                  Text(run.title,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Text(
+                      run.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: c.textPrimary)),
+                          color: c.textPrimary),
+                    ),
+                  ),
                   QuorumPill(
                       label: runStatusLabel(run.status),
                       bg: statusColorFor(run.status, c).withValues(alpha: 0.12),
@@ -741,27 +788,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   ),
                   const SizedBox(height: 9),
                 ],
-                Wrap(
-                  spacing: 0,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.start,
-                  children: [
-                    for (int i = 0; i < nodes.length; i++)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLiveNodeCard(
-                            c,
-                            run,
-                            nodes[i],
-                            index: i,
-                            selected: _selectedRunNodeId == nodes[i].id,
-                          ),
-                          if (i < nodes.length - 1) _buildFlowArrow(c),
-                        ],
-                      ),
-                  ],
+                QuorumFlowchartCanvas(
+                  nodes: nodes,
+                  team: run.team,
+                  nodeRuns: run.nodeRuns,
+                  selectedNodeId: _selectedRunNodeId,
+                  onSelectNode: (n) => setState(() {
+                    _selectedRunNodeId = n.id;
+                    _runViewTab = 0;
+                  }),
                 ),
               ],
             ),
@@ -829,142 +864,6 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         // Bottom Live Guidance / Next-Iteration Composer
         _buildBottomFollowBar(c, s, run),
       ],
-    );
-  }
-
-  Widget _buildFlowArrow(QuorumColors c) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 34, left: 4, right: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(width: 12, height: 1.5, color: c.borderFocus),
-          Icon(Icons.chevron_right_rounded, size: 16, color: c.textMuted),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLiveNodeCard(
-    QuorumColors c,
-    WishRun run,
-    WishWorkflowNode node, {
-    required int index,
-    required bool selected,
-  }) {
-    final nr = run.nodeRuns.where((r) => r.nodeId == node.id).firstOrNull;
-    final st = nr?.status ?? (node.enabled ? 'pending' : 'skipped');
-    final isRunning = st == 'running';
-    final stColor = switch (st) {
-      'passed' => c.success,
-      'running' => c.brandTeal,
-      'waiting_gate' => c.warning,
-      'looping' => c.warning,
-      'failed' => c.danger,
-      _ => c.textMuted,
-    };
-    final stText = switch (st) {
-      'passed' => nr?.score != null ? '通过 · ${nr!.score}分' : '已通过',
-      'running' => '执行中...',
-      'waiting_gate' => '待确认',
-      'looping' => '回环修复 #${nr?.attempts ?? 1}',
-      'failed' => nr?.score != null ? '未过 · ${nr!.score}分' : '未通过',
-      'skipped' => '已跳过',
-      _ => '待执行',
-    };
-
-    return QuorumPressable(
-      onTap: () => setState(() {
-        _selectedRunNodeId = node.id;
-        _runViewTab = 0;
-      }),
-      scaleDown: 0.985,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AnimatedContainer(
-            duration: QuorumMotion.fast,
-            width: 162,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: c.bgSurface,
-              borderRadius: BorderRadius.circular(QuorumRadius.sm),
-              border: Border.all(
-                color: selected
-                    ? c.inkBtn
-                    : (isRunning ? c.brandTeal : c.borderStrong),
-                width: (selected || isRunning) ? 1.5 : 1,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    QuorumStatusDot(
-                        color: stColor, pulse: isRunning, size: 7),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        stText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.8,
-                          fontWeight: FontWeight.w600,
-                          color: stColor,
-                        ),
-                      ),
-                    ),
-                    if ((nr?.elapsedMs ?? 0) > 0)
-                      Text(
-                        '${(nr!.elapsedMs / 1000).toStringAsFixed(1)}s',
-                        style: kMonoStyle.copyWith(
-                            fontSize: 10, color: c.textMuted),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  '0${index + 1} ${node.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  (nr?.verdict.isNotEmpty == true)
-                      ? nr!.verdict
-                      : describeWorkflowNodeActors(node, run.team),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.8, color: c.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          if (nr?.routedTo.isNotEmpty == true) ...[
-            const SizedBox(height: 4),
-            Container(
-              width: 162,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: c.warningSoft,
-                borderRadius: BorderRadius.circular(QuorumRadius.xs),
-              ),
-              child: Text(
-                '↺ ${nr!.routedTo}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.2, color: c.warning),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
@@ -1077,9 +976,9 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   ),
                 ],
                 const SizedBox(height: 10),
-                ..._filterMessages(run.messages, 'roundtable')
-                    .map((m) => _buildMessageCard(context, c, m)),
-                if (_filterMessages(run.messages, 'roundtable').isEmpty)
+                ..._messagesForNode(run.messages, node, 'roundtable')
+                    .map((m) => _buildMessageCard(context, c, m, run.status)),
+                if (_messagesForNode(run.messages, node, 'roundtable').isEmpty)
                   _emptyHint(c, '等待圆桌节点执行...'),
               ] else if (node.kind == 'leader_plan') ...[
                 if (run.blueprint != null) ...[
@@ -1125,10 +1024,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   ),
                 ],
                 const SizedBox(height: 10),
-                ..._filterMessages(run.messages, 'integrating')
-                    .map((m) => _buildMessageCard(context, c, m)),
-                if (_filterMessages(run.messages, 'integrating').isEmpty)
-                  _emptyHint(c, '等待专员节点执行...'),
+                ..._messagesForNode(run.messages, node, 'integrating')
+                    .map((m) => _buildMessageCard(context, c, m, run.status)),
+                if (_messagesForNode(run.messages, node, 'integrating').isEmpty)
+                  _emptyHint(c, '等待节点执行...'),
               ] else if (node.kind == 'verify_gate') ...[
                 _sectionHeading(
                     c, '${node.name} · 质量检验与打回闭环（${run.qaRounds.length} 轮）'),
@@ -1459,9 +1358,12 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   }
 
   Widget _buildMessageCard(
-      BuildContext context, QuorumColors c, WishMessage m) {
+      BuildContext context, QuorumColors c, WishMessage m,
+      [String runStatus = 'running']) {
     final isAgree = m.content.trim().startsWith('[AGREE]') ||
         m.content.trim().startsWith('同意');
+    final isErr = m.content.trim().startsWith('[执行失败]');
+    final emptyLabel = runStatus == 'running' ? '思考输出中...' : '（未收到输出，已中断）';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1513,9 +1415,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           ),
           const SizedBox(height: 7),
           SelectableText(
-            m.content.isEmpty ? '思考输出中...' : m.content,
+            m.content.isEmpty ? emptyLabel : m.content,
             style: TextStyle(
-                fontSize: 12.5, height: 1.55, color: c.textPrimary),
+                fontSize: 12.5,
+                height: 1.55,
+                color: isErr ? c.danger : c.textPrimary),
           ),
         ],
       ),
@@ -1917,8 +1821,14 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     );
   }
 
-  List<WishMessage> _filterMessages(List<WishMessage> all, String phase) =>
-      all.where((m) => m.phase == phase).toList();
+  List<WishMessage> _messagesForNode(
+      List<WishMessage> all, WishWorkflowNode node, String fallbackPhase) {
+    final byNode = all.where((m) => m.nodeId == node.id).toList();
+    if (byNode.isNotEmpty) return byNode;
+    return all
+        .where((m) => m.nodeId.isEmpty && m.phase == fallbackPhase)
+        .toList();
+  }
 
   Widget _sectionHeading(QuorumColors c, String text) => Text(
         text,

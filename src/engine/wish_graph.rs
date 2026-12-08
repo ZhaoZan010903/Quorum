@@ -36,6 +36,14 @@ fn detect_agree_stance(text: &str) -> bool {
             && !trimmed.contains("补充修改"))
 }
 
+fn granularity_directive(g: &str) -> &'static str {
+    match g.trim() {
+        "coarse" => "\n【节点颗粒度：宏观阶段】聚焦全局方案、主干路径与核心接口契约，言简意赅避免过度发散。\n",
+        "fine" => "\n【节点颗粒度：细粒度任务】请细致到具体文件、DOM/接口字段、边界异常与交互手感，完整落盘无占位。\n",
+        _ => "",
+    }
+}
+
 fn update_node_run<F>(hub: &Arc<EngineHub>, live: &Arc<Mutex<WishRun>>, node_id: &str, f: F)
 where
     F: FnOnce(&mut WishWorkflowNodeRun),
@@ -112,7 +120,86 @@ fn format_team_capability_roster(hub: &Arc<EngineHub>, team: &[WishTeamMember]) 
         .join("\n")
 }
 
-/// Parses Leader's dynamically authored workflow JSON (`workflowName`, `rationale`, `nodes[]`).
+/// Computes effective DAG dependencies.
+/// If any node defines explicit `depends_on`, honors exact flowchart edges (enabling true parallel branches!);
+/// otherwise treats the node list as a clean sequential chain for full backward compatibility.
+fn compute_effective_deps(nodes: &[WishWorkflowNode]) -> HashMap<String, Vec<String>> {
+    let all_ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    let has_explicit = nodes.iter().any(|n| {
+        n.depends_on
+            .iter()
+            .any(|d| d != &n.id && all_ids.contains(d.as_str()))
+    });
+    let mut deps: HashMap<String, Vec<String>> = HashMap::new();
+    if has_explicit {
+        for n in nodes {
+            let valid: Vec<String> = n
+                .depends_on
+                .iter()
+                .filter(|d| *d != &n.id && all_ids.contains(d.as_str()))
+                .cloned()
+                .collect();
+            deps.insert(n.id.clone(), valid);
+        }
+    } else {
+        for (i, n) in nodes.iter().enumerate() {
+            if i == 0 {
+                deps.insert(n.id.clone(), vec![]);
+            } else {
+                deps.insert(n.id.clone(), vec![nodes[i - 1].id.clone()]);
+            }
+        }
+    }
+    deps
+}
+
+/// Resets `target_id` and all its transitive downstream dependents back to pending when a gate triggers `goto_node`.
+fn reset_subgraph_for_rework(
+    hub: &Arc<EngineHub>,
+    live: &Arc<Mutex<WishRun>>,
+    nodes: &[WishWorkflowNode],
+    deps: &HashMap<String, Vec<String>>,
+    target_id: &str,
+    trigger_gate_id: &str,
+    completed: &mut HashSet<String>,
+) {
+    let mut to_reset: HashSet<String> = HashSet::new();
+    to_reset.insert(target_id.to_string());
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for n in nodes {
+            if to_reset.contains(&n.id) {
+                continue;
+            }
+            if deps
+                .get(&n.id)
+                .is_some_and(|ds| ds.iter().any(|d| to_reset.contains(d)))
+            {
+                to_reset.insert(n.id.clone());
+                changed = true;
+            }
+        }
+    }
+    for id in &to_reset {
+        completed.remove(id);
+    }
+    {
+        let mut g = live.lock().unwrap();
+        for nr in &mut g.node_runs {
+            if to_reset.contains(&nr.node_id) && nr.node_id != trigger_gate_id {
+                nr.status = "pending".into();
+            }
+        }
+        g.updated_at = Utc::now();
+        let _ = hub.store.save_wish_run(&g);
+        hub.emit(StreamEvent::WishUpdated {
+            run: Box::new(g.clone()),
+        });
+    }
+}
+
+/// Parses Leader's dynamically authored flowchart DAG JSON (`workflowName`, `rationale`, `nodes[]`).
 fn parse_leader_auto_workflow(
     raw: &str,
     team: &[WishTeamMember],
@@ -133,7 +220,7 @@ fn parse_leader_auto_workflow(
             .and_then(|x| x.as_str())
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("Leader 定制工作流")
+            .unwrap_or("Leader 动态编排流程图")
             .to_string();
         let rationale = v
             .get("rationale")
@@ -145,7 +232,7 @@ fn parse_leader_auto_workflow(
         if let Some(arr) = v.get("nodes").and_then(|x| x.as_array()) {
             let mut nodes = Vec::new();
             let mut seen_ids = HashSet::new();
-            for (i, item) in arr.iter().take(8).enumerate() {
+            for (i, item) in arr.iter().take(10).enumerate() {
                 let s = |k: &str, def: &str| -> String {
                     item.get(k)
                         .and_then(|x| x.as_str())
@@ -154,13 +241,25 @@ fn parse_leader_auto_workflow(
                         .unwrap_or(def)
                         .to_string()
                 };
-                let sv = |k: &str| -> Vec<String> {
+                let sv_roles = |k: &str| -> Vec<String> {
                     item.get(k)
                         .and_then(|x| x.as_array())
                         .map(|a| {
                             a.iter()
                                 .filter_map(|z| z.as_str().map(str::trim))
                                 .filter(|rk| valid_keys.contains(*rk))
+                                .map(str::to_string)
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                let sv_strings = |k: &str| -> Vec<String> {
+                    item.get(k)
+                        .and_then(|x| x.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|z| z.as_str().map(str::trim))
+                                .filter(|z| !z.is_empty())
                                 .map(str::to_string)
                                 .collect()
                         })
@@ -178,12 +277,14 @@ fn parse_leader_auto_workflow(
                     seen_ids.insert(id.clone());
                 }
                 let raw_assignee = s("assigneeRole", "");
+                let participants = sv_roles("participantRoles");
                 let assignee_role = if valid_keys.contains(raw_assignee.as_str()) {
                     raw_assignee
+                } else if let Some(first_p) = participants.first() {
+                    first_p.clone()
                 } else {
                     leader_key.clone()
                 };
-                let participants = sv("participantRoles");
                 let raw_synth = s("synthesizerRole", &leader_key);
                 let synthesizer_role = if valid_keys.contains(raw_synth.as_str()) {
                     raw_synth
@@ -196,19 +297,27 @@ fn parse_leader_auto_workflow(
                 } else {
                     String::new()
                 };
+                let raw_gran = s("granularity", "standard");
+                let granularity = match raw_gran.as_str() {
+                    "coarse" | "fine" => raw_gran,
+                    _ => "standard".to_string(),
+                };
 
                 nodes.push(WishWorkflowNode {
                     id,
                     name: s("name", &format!("节点 {}", i + 1)),
                     kind: kind.clone(),
                     enabled: true,
+                    depends_on: sv_strings("dependsOn"),
+                    granularity,
+                    leader_authored_prompt: true,
                     assignee_role,
                     participant_roles: participants,
                     synthesizer_role,
                     consensus_mode: s(
                         "consensusMode",
                         if kind == "roundtable" {
-                            "unanimous"
+                            "single_pass"
                         } else {
                             ""
                         },
@@ -231,7 +340,10 @@ fn parse_leader_auto_workflow(
                     assign_reason: s("assignReason", ""),
                     permission_mode: s(
                         "permissionMode",
-                        if matches!(kind.as_str(), "roundtable" | "leader_plan" | "verify_gate" | "human_gate") {
+                        if matches!(
+                            kind.as_str(),
+                            "roundtable" | "leader_plan" | "verify_gate" | "human_gate"
+                        ) {
                             "read-only"
                         } else {
                             "workspace-write"
@@ -263,25 +375,205 @@ fn parse_leader_auto_workflow(
                 });
             }
             if !nodes.is_empty() {
+                // Sanitize depends_on to valid node IDs in the planned graph
+                let valid_ids: HashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
+                for n in &mut nodes {
+                    let me = n.id.clone();
+                    n.depends_on.retain(|d| d != &me && valid_ids.contains(d));
+                }
                 return (wf_name, rationale, nodes);
             }
         }
     }
 
     (
-        "Leader 自主标准流".into(),
-        "按团队成员能力自动编排：圆桌共议 → Leader 派工 → 并行开发 → 联调 → 检验回环。".into(),
-        default_workflow_nodes("standard", team, autopilot, max_heal_rounds),
+        "前后端并行流程图".into(),
+        "按团队成员能力自动编排：圆桌定案后前后端并行开发，再汇合联调与质量检验。".into(),
+        default_workflow_nodes("parallel_fullstack", team, autopilot, max_heal_rounds),
     )
 }
 
-/// Core free-form visual workflow node executor for Quorum Workbench.
-/// Supports BOTH:
-/// 1. `leader_auto`: Leader dynamically authors the entire node graph + tailored `workerPrompt`s
-///    tailored to the team's capabilities (multi-member same-node + same-member multi-node),
-///    immediately broadcasts the visual graph to UI, and executes end-to-end autonomously.
-/// 2. `user_defined`: Executes the user's saved/custom workflow nodes while Leader still synthesizes
-///    roundtable consensus and writes tailored `workerPrompt`s for each worker/module!
+#[allow(clippy::too_many_arguments)]
+async fn execute_agent_step_node(
+    hub: Arc<EngineHub>,
+    live: Arc<Mutex<WishRun>>,
+    node: WishWorkflowNode,
+    team: Vec<WishTeamMember>,
+    default_coder: WishTeamMember,
+    project_dir: String,
+    original_wish: String,
+    delta_wish: Option<String>,
+    iteration: usize,
+    roundtable_summary: String,
+    arch_notes: String,
+    entry_file: String,
+    blackboard_snapshot: String,
+    rework_feedback: String,
+    cancel_rx: tokio::sync::watch::Receiver<bool>,
+) -> (String, bool, String, String) {
+    let node_started = Instant::now();
+    let mut collaborators: Vec<WishTeamMember> = if !node.participant_roles.is_empty() {
+        node.participant_roles
+            .iter()
+            .filter_map(|rk| team.iter().find(|m| m.role_key == *rk).cloned())
+            .collect()
+    } else {
+        vec![]
+    };
+    if collaborators.is_empty() {
+        collaborators.push(find_role(&team, &node.assignee_role, &default_coder).clone());
+    }
+
+    let perm = if node.permission_mode.trim().is_empty() {
+        "workspace-write"
+    } else {
+        node.permission_mode.trim()
+    };
+
+    let base_brief = if !node.worker_prompt.trim().is_empty() {
+        format!(
+            "【Leader 亲笔下发给本节点的专属提示词】\n{}",
+            node.worker_prompt.trim()
+        )
+    } else if !node.instruction.trim().is_empty() {
+        node.instruction.trim().to_string()
+    } else {
+        format!(
+            "在目录 `{}` 中高质量完成节点「{}」对应的工程实现与文件落盘，核对引用路径与交互闭环（入口 `{}`）。",
+            project_dir, node.name, entry_file
+        )
+    };
+
+    let mut collab_notes: Vec<String> = Vec::new();
+    let mut total_written = 0usize;
+    let mut any_ok = false;
+    let mut last_err = String::new();
+
+    for (ci, member) in collaborators.iter().enumerate() {
+        if *cancel_rx.borrow() {
+            return (node.id, false, String::new(), "协作节点已取消".into());
+        }
+        let disk_inventory = summarize_disk_files(&project_dir);
+        let peer_handover = if collab_notes.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n\n【本节点前序协作成员产出（请在此基础上接力完善，勿重复覆盖）】\n{}\n",
+                collab_notes.join("\n\n")
+            )
+        };
+        let collab_label = if collaborators.len() > 1 {
+            format!("（同节点第 {}/{} 位协作成员）", ci + 1, collaborators.len())
+        } else {
+            String::new()
+        };
+        let step_prompt = format!(
+            "你担任「{}」{}，当前执行流程图节点「{}」。{}\n\n【目标需求】\n{}\n{}{}\n\n【上游圆桌共识】\n{}\n\n【架构约定】\n{}\n\n【当前磁盘文件】\n{}\n\n【上游节点/模块汇报】\n{}{}\n\n【本节点任务】\n{}\n\n本地 CLI 请直接改盘；纯 HTTP 模型请用 ```ext:relative/path 输出完整更新文件。",
+            member.role_title,
+            collab_label,
+            node.name,
+            granularity_directive(&node.granularity),
+            delta_wish.as_deref().unwrap_or(&original_wish),
+            read_boss_notes_block(&live),
+            if rework_feedback.trim().is_empty() {
+                String::new()
+            } else {
+                format!("\n【打回修订要求】\n{}\n", rework_feedback.trim())
+            },
+            if roundtable_summary.is_empty() {
+                "（无）"
+            } else {
+                &roundtable_summary
+            },
+            arch_notes,
+            disk_inventory,
+            blackboard_snapshot,
+            peer_handover,
+            base_brief,
+        );
+
+        let reply_target = if ci == 0 {
+            if node.depends_on.is_empty() {
+                "@Leader".to_string()
+            } else {
+                format!("@上游节点({})", node.depends_on.join(", "))
+            }
+        } else {
+            format!("@{}", collaborators[ci - 1].role_title)
+        };
+        match invoke_roundtable_speaker(
+            &hub,
+            &live,
+            member,
+            &team,
+            "integrating",
+            &node.id,
+            iteration,
+            "progress",
+            &reply_target,
+            &step_prompt,
+            perm,
+            cancel_rx.clone(),
+        )
+        .await
+        {
+            Ok(out) => {
+                any_ok = true;
+                let written = materialize_code_blocks(&project_dir, &out);
+                total_written += written.len();
+                collab_notes.push(format!(
+                    "### @{} 完成内容\n{}",
+                    member.role_title,
+                    clip(&out, 1200)
+                ));
+            }
+            Err(e) => {
+                last_err = e.to_string();
+            }
+        }
+    }
+
+    let names = collaborators
+        .iter()
+        .map(|m| m.role_title.as_str())
+        .collect::<Vec<_>>()
+        .join(" + ");
+
+    if any_ok {
+        let summary_text = format!(
+            "节点「{}」({}) 完成：\n{}",
+            node.name,
+            names,
+            collab_notes.join("\n")
+        );
+        update_node_run(&hub, &live, &node.id, |nr| {
+            nr.status = "passed".into();
+            nr.verdict = if total_written > 0 {
+                format!("{} 完成（更新 {} 个文件）", names, total_written)
+            } else {
+                format!("{} 执行完成", names)
+            };
+            nr.output_preview = clip(&collab_notes.join("\n"), 240);
+            nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
+        });
+        (node.id, true, summary_text, String::new())
+    } else {
+        update_node_run(&hub, &live, &node.id, |nr| {
+            nr.status = "failed".into();
+            nr.verdict = clip(&last_err, 140);
+            nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
+        });
+        (node.id, false, String::new(), last_err)
+    }
+}
+
+/// Core free-form visual Flowchart DAG executor for Quorum Workbench.
+/// Supports:
+/// 1. `leader_auto`: Leader dynamically invents a real DAG flowchart (serial + parallel branches,
+///    custom granularity, multi-member same-node & same-member multi-node, bespoke `workerPrompt`s).
+/// 2. `user_defined`: Executes user's custom/saved flowchart DAG (including simultaneous parallel
+///    branches like Frontend || Backend), with optional Phase 0.5 where Leader automatically authors
+///    a tailored `workerPrompt` for every fixed node!
 pub async fn run_workflow_graph(
     hub: Arc<EngineHub>,
     live: Arc<Mutex<WishRun>>,
@@ -326,7 +618,7 @@ pub async fn run_workflow_graph(
         .cloned()
         .expect("team non-empty");
 
-    // ─── PHASE 0: LEADER AUTO-WORKFLOW DESIGN (when workflowMode == "leader_auto") ───
+    // ─── PHASE 0: LEADER DYNAMIC FLOWCHART DAG DESIGN (`leader_auto`) ────────
     if workflow_mode == "leader_auto" && nodes.is_empty() {
         set_phase(&hub, &live, "team");
         let roster_desc = format_team_capability_roster(&hub, &team);
@@ -334,30 +626,25 @@ pub async fn run_workflow_graph(
             team.iter().map(|m| format!("\"{}\"", m.role_key)).collect();
 
         let design_prompt = format!(
-            "请作为团队总控 Leader「{}」自主规划一套专属于本项目的完整研发工作流，并输出严格可解析的 ```json ... ``` 方案。\n\n【用户一句话目标】\n{}\n{}\n\n【当前目录已有文件】\n{}\n\n【团队全部成员与真实能力画像】\n{}\n\n【编排原则（非常重要）】\n1. 根据成员能力水平自由划分 3~6 个节点；**同一个成员可以负责多个节点，同一个节点也可以在 `participantRoles` 里指定多个成员协同合作**；\n2. 复杂或需创意定型的项目，请先放一个 `roundtable` 圆桌节点（让最相关的多成员先各抒己见、定技术选型与原型设计）；随后由你通过 `leader_plan` 整理圆桌共识并下发开发；\n3. **请为每个执行节点亲手撰写详尽的 `workerPrompt`（给该节点成员量身定制的开发提示词）**，并在 `assignReason` 中写明选人依据；\n4. 尾部务必安排 `verify_gate` 质量检验与回环节点，确保「自己派活、自己定目标、自己干活、自己测试，交付可用成品」。\n\nJSON 格式：\n```json\n{{\n  \"workflowName\": \"音乐播放器全流程研发流\",\n  \"rationale\": \"一句话说明为什么为当前团队这样划分节点与分工\",\n  \"nodes\": [\n    {{\n      \"id\": \"rt_design\",\n      \"name\": \"圆桌定案与原型设计\",\n      \"kind\": \"roundtable\",\n      \"participantRoles\": [{}],\n      \"synthesizerRole\": \"{}\",\n      \"consensusMode\": \"single_pass\",\n      \"maxRounds\": 3,\n      \"pauseForReview\": false,\n      \"goal\": \"先各自发表观点，确定技术选型、视觉原型与接口契约\",\n      \"assignReason\": \"聚集多模型从产品、视觉与工程多视角定型\"\n    }},\n    {{\n      \"id\": \"plan_dispatch\",\n      \"name\": \"Leader 整理共识与派工\",\n      \"kind\": \"leader_plan\",\n      \"assigneeRole\": \"{}\",\n      \"requireApproval\": false,\n      \"goal\": \"吸收圆桌共识，拆解模块并给每位成员写专属开发提示词\",\n      \"assignReason\": \"由 Leader 统一统筹模块边界与提示词\"\n    }},\n    {{\n      \"id\": \"parallel_build\",\n      \"name\": \"多成员并行开发\",\n      \"kind\": \"parallel_dev\",\n      \"participantRoles\": [{}],\n      \"goal\": \"按模块派工单与专属提示词并行落盘\",\n      \"assignReason\": \"多模块无文件冲突并行提速\"\n    }},\n    {{\n      \"id\": \"polish_collab\",\n      \"name\": \"视觉与核心联调打磨\",\n      \"kind\": \"agent_step\",\n      \"participantRoles\": [{}],\n      \"permissionMode\": \"workspace-write\",\n      \"workerPrompt\": \"请核对入口文件与全部脚本引用、补齐交互反馈与边界处理...\",\n      \"assignReason\": \"双人同节点协作完成最终联调\"\n    }},\n    {{\n      \"id\": \"qa_verify\",\n      \"name\": \"自测检验与打回修复\",\n      \"kind\": \"verify_gate\",\n      \"assigneeRole\": \"{}\",\n      \"runStaticChecks\": true,\n      \"useAiJudge\": true,\n      \"minScore\": 85,\n      \"failStrategy\": \"by_owner\",\n      \"maxLoops\": 2,\n      \"assignReason\": \"独立审查真实落盘文件并定向打回修复\"\n    }}\n  ]\n}}\n```\n所有 roleKey 只能从 [{}] 中选取。",
+            "请作为团队总控 Leader「{}」为本项目**现场设计一张真正贴合需求与团队能力的研发流程图（DAG）**，并输出严格可解析的 ```json ... ``` 方案。\n\n【用户一句话目标】\n{}\n{}\n\n【当前目录已有文件】\n{}\n\n【团队全部成员与真实能力画像】\n{}\n\n【自由编排规则 — 严禁照抄固定模板！】\n1. **节点数与结构完全不固定（2~8 个节点）**：\n   - 轻量工具/修 Bug：可直接跳过圆桌，用 2~3 个节点快速交付；\n   - 网站/桌面软件/多端产品：可以用 `dependsOn` 编排**并行分支**（例如先开圆桌定接口契约，随后**「前端界面开发」与「后端/核心逻辑开发」共享同一个上游 `dependsOn` 同步并行执行**，再汇合到联调与独立 QA 检验门）；\n2. **自由粒度（`granularity`）**：每个节点按需指定 `\"coarse\"`（宏观阶段）/ `\"standard\"`（标准模块）/ `\"fine\"`（细粒度任务）；\n3. **灵活人员调度**：同一成员可负责多个节点；同一 `agent_step` 节点可在 `participantRoles` 里指定多个成员接力协作；\n4. **节点类型（`kind`）**：`roundtable`（圆桌共议）、`leader_plan`（蓝图拆解）、`parallel_dev`（按蓝图模块并发）、`agent_step`（可并行分支的专员/多人协作节点）、`verify_gate`（静态+命令+AI检验与回环）、`human_gate`（人工闸门）；\n5. **务必为每个执行节点亲手写具体可落地的 `workerPrompt`**（包含该节点负责的文件、契约与交付标准），并在 `assignReason` 说明选人理由；\n6. 用 `dependsOn: [\"上游节点id\"]` 表达流程图连线（起始节点为 `[]`；两个节点填相同 `dependsOn` 就会在引擎中**真正并发同步执行**！）。\n\n输出 JSON 结构：\n```json\n{{\n  \"workflowName\": \"贴合本项目的自定义流程名\",\n  \"rationale\": \"一句话说明为什么按当前需求和成员画出这张流程图\",\n  \"nodes\": [\n    {{\n      \"id\": \"英文唯一id\",\n      \"name\": \"中文节点名\",\n      \"kind\": \"roundtable | leader_plan | parallel_dev | agent_step | verify_gate | human_gate\",\n      \"dependsOn\": [],\n      \"granularity\": \"coarse | standard | fine\",\n      \"assigneeRole\": \"{}\",\n      \"participantRoles\": [{}],\n      \"synthesizerRole\": \"{}\",\n      \"consensusMode\": \"single_pass\",\n      \"pauseForReview\": false,\n      \"permissionMode\": \"workspace-write\",\n      \"workerPrompt\": \"给该节点成员量身编写的详细开发/评审提示词\",\n      \"assignReason\": \"选人依据\",\n      \"minScore\": 85,\n      \"failStrategy\": \"by_owner | goto_node\",\n      \"gotoNodeId\": \"\",\n      \"maxLoops\": 2\n    }}\n  ]\n}}\n```\n所有 roleKey 仅可从 [{}] 中选取。",
             initial_leader.role_title,
             delta_wish.as_deref().unwrap_or(&original_wish),
             read_boss_notes_block(&live),
             summarize_disk_files(&project_dir),
             roster_desc,
-            valid_keys.join(", "),
-            initial_leader.role_key,
             initial_leader.role_key,
             valid_keys.join(", "),
-            valid_keys.iter().take(2).cloned().collect::<Vec<_>>().join(", "),
-            team.iter()
-                .find(|m| m.role_key == "qa")
-                .map(|m| m.role_key.as_str())
-                .unwrap_or(&initial_leader.role_key),
+            initial_leader.role_key,
             valid_keys.join(", "),
         );
 
-        let Ok(design_reply) = invoke_roundtable_speaker(
+        let design_reply = match invoke_roundtable_speaker(
             &hub,
             &live,
             &initial_leader,
             &team,
             "team",
+            "",
             iteration,
             "proposal",
             "@全体成员",
@@ -366,9 +653,17 @@ pub async fn run_workflow_graph(
             cancel_rx.clone(),
         )
         .await
-        else {
-            mark_wish_failed_or_cancelled(&hub, &live, check_cancel(), "Leader 自主规划工作流失败");
-            return;
+        {
+            Ok(r) => r,
+            Err(e) => {
+                mark_wish_failed_or_cancelled(
+                    &hub,
+                    &live,
+                    check_cancel(),
+                    &format!("Leader 自主规划流程图失败：{}", e),
+                );
+                return;
+            }
         };
         if check_cancel() {
             mark_wish_failed_or_cancelled(&hub, &live, true, "规划阶段已取消");
@@ -405,7 +700,7 @@ pub async fn run_workflow_graph(
             "team",
             iteration,
             &format!(
-                "Leader「{}」已自主编排流程：**{}**（{} 个节点）\n{}",
+                "Leader「{}」已自主绘制流程图：**{}**（{} 个节点）\n{}",
                 initial_leader.role_title,
                 wf_name,
                 nodes.len(),
@@ -421,7 +716,7 @@ pub async fn run_workflow_graph(
             ),
         );
     } else if nodes.is_empty() {
-        nodes = default_workflow_nodes("standard", &team, autopilot, max_heal_rounds);
+        nodes = default_workflow_nodes("parallel_fullstack", &team, autopilot, max_heal_rounds);
         let mut g = live.lock().unwrap();
         g.workflow_nodes = nodes.clone();
         g.node_runs = init_node_runs(&nodes);
@@ -431,22 +726,158 @@ pub async fn run_workflow_graph(
         });
     }
 
-    // Resume from first non-passed node when retrying after a failure!
-    let start_cursor = {
+    let deps = compute_effective_deps(&nodes);
+
+    // Track already-completed nodes (supports breakpoint retry!)
+    let mut completed: HashSet<String> = {
         let g = live.lock().unwrap();
-        nodes
+        g.node_runs
             .iter()
-            .position(|n| {
-                g.node_runs
-                    .iter()
-                    .find(|nr| nr.node_id == n.id)
-                    .map(|nr| nr.status != "passed" && nr.status != "skipped")
-                    .unwrap_or(true)
-            })
-            .unwrap_or(0)
+            .filter(|nr| nr.status == "passed" || nr.status == "skipped")
+            .map(|nr| nr.node_id.clone())
+            .collect()
     };
 
-    if delta_wish.is_none() && start_cursor == 0 && workflow_mode != "leader_auto" {
+    // Mark disabled nodes skipped right away
+    for n in &nodes {
+        if !n.enabled && !completed.contains(&n.id) {
+            update_node_run(&hub, &live, &n.id, |nr| {
+                nr.status = "skipped".into();
+                nr.verdict = "节点已禁用，跳过".into();
+            });
+            completed.insert(n.id.clone());
+        }
+    }
+
+    // ─── PHASE 0.5: LEADER AUTO-AUTHORS PROMPTS FOR FIXED/CUSTOM NODES ───────
+    let need_leader_prompts: Vec<&WishWorkflowNode> = if workflow_mode != "leader_auto"
+        && delta_wish.is_none()
+        && completed.is_empty()
+    {
+        nodes
+            .iter()
+            .filter(|n| {
+                n.enabled
+                    && n.leader_authored_prompt
+                    && n.worker_prompt.trim().is_empty()
+                    && matches!(
+                        n.kind.as_str(),
+                        "roundtable" | "agent_step" | "parallel_dev" | "verify_gate"
+                    )
+            })
+            .collect()
+    } else {
+        vec![]
+    };
+
+    if !need_leader_prompts.is_empty() {
+        set_phase(&hub, &live, "team");
+        let roster_desc = format_team_capability_roster(&hub, &team);
+        let nodes_outline = nodes
+            .iter()
+            .filter(|n| n.enabled)
+            .map(|n| {
+                let d_list = deps.get(&n.id).cloned().unwrap_or_default().join(", ");
+                let actors = if !n.participant_roles.is_empty() {
+                    n.participant_roles.join("+")
+                } else {
+                    n.assignee_role.clone()
+                };
+                format!(
+                    "- id=`{}` | 名称=「{}」 | 类型={} | 颗粒度={} | 依赖=[{}] | 负责人={} | 说明={}",
+                    n.id,
+                    n.name,
+                    n.kind,
+                    if n.granularity.is_empty() {
+                        "standard"
+                    } else {
+                        &n.granularity
+                    },
+                    d_list,
+                    actors,
+                    n.instruction
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let target_ids: Vec<String> = need_leader_prompts
+            .iter()
+            .map(|n| format!("\"{}\"", n.id))
+            .collect();
+
+        let prompt_author_req = format!(
+            "你担任团队总控 Leader「{}」。用户已选定一套固定流程图，请你结合用户需求与团队成员能力，**为下列固定节点分别编写详尽、无文件冲突的专属执行提示词 (`workerPrompt`)**，输出严格 JSON。\n\n【用户目标】\n{}\n{}\n\n【团队能力画像】\n{}\n\n【用户固定流程图结构】\n{}\n\n请输出 ```json ... ```：\n```json\n{{\n  \"nodePrompts\": {{\n    \"节点id\": \"给该节点执行成员的清晰提示词（明确职责范围、目标文件、与并行兄弟节点的接口契约及验收要求）\"\n  }}\n}}\n```\n需要填写的节点 id：[{}]。",
+            initial_leader.role_title,
+            original_wish,
+            read_boss_notes_block(&live),
+            roster_desc,
+            nodes_outline,
+            target_ids.join(", "),
+        );
+
+        if let Ok(reply) = invoke_roundtable_speaker(
+            &hub,
+            &live,
+            &initial_leader,
+            &team,
+            "team",
+            "",
+            iteration,
+            "proposal",
+            "@全体成员",
+            &prompt_author_req,
+            "read-only",
+            cancel_rx.clone(),
+        )
+        .await
+            && let Some(val) = extract_json_value(&reply)
+            && let Some(map) = val
+                .get("nodePrompts")
+                .and_then(|x| x.as_object())
+                .or_else(|| val.as_object())
+        {
+            let mut filled = 0usize;
+            for n in &mut nodes {
+                if n.leader_authored_prompt
+                    && n.worker_prompt.trim().is_empty()
+                    && let Some(p) = map
+                        .get(&n.id)
+                        .and_then(|x| x.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                {
+                    n.worker_prompt = p.to_string();
+                    filled += 1;
+                }
+            }
+            if filled > 0 {
+                let mut g = live.lock().unwrap();
+                g.workflow_nodes = nodes.clone();
+                g.updated_at = Utc::now();
+                let _ = hub.store.save_wish_run(&g);
+                hub.emit(StreamEvent::WishUpdated {
+                    run: Box::new(g.clone()),
+                });
+                drop(g);
+                push_system_msg(
+                    &hub,
+                    &live,
+                    "team",
+                    iteration,
+                    &format!(
+                        "Leader「{}」已为固定流程图的 **{} 个节点** 自动撰写专属提示词。",
+                        initial_leader.role_title, filled
+                    ),
+                );
+            }
+        }
+        if check_cancel() {
+            mark_wish_failed_or_cancelled(&hub, &live, true, "提示词编撰阶段已取消");
+            return;
+        }
+    }
+
+    if delta_wish.is_none() && completed.is_empty() && workflow_mode != "leader_auto" {
         let node_chain = nodes
             .iter()
             .filter(|n| n.enabled)
@@ -459,7 +890,7 @@ pub async fn run_workflow_graph(
             "team",
             iteration,
             &format!(
-                "已按自定义工作流启动：{}\n工作目录：`{}`",
+                "已按自定义流程图启动：{}\n工作目录：`{}`",
                 node_chain, project_dir
             ),
         );
@@ -471,25 +902,41 @@ pub async fn run_workflow_graph(
     let mut roundtable_summary = String::new();
     let mut rework_feedback = String::new();
     let mut node_loop_counts: HashMap<String, usize> = HashMap::new();
-    let mut cursor: usize = start_cursor;
 
-    while cursor < nodes.len() {
+    // ─── MAIN TRUE-DAG FLOWCHART EXECUTION LOOP ──────────────────────────────
+    loop {
         if check_cancel() {
             mark_wish_failed_or_cancelled(&hub, &live, true, "工作流已取消");
             return;
         }
 
-        let node = nodes[cursor].clone();
-        if !node.enabled {
-            update_node_run(&hub, &live, &node.id, |nr| {
-                nr.status = "skipped".into();
-                nr.verdict = "节点已禁用，跳过".into();
-            });
-            cursor += 1;
-            continue;
+        // Collect all enabled, uncompleted nodes whose dependencies are satisfied
+        let mut ready_indices: Vec<usize> = Vec::new();
+        for (i, n) in nodes.iter().enumerate() {
+            if !n.enabled || completed.contains(&n.id) {
+                continue;
+            }
+            let dep_ok = deps
+                .get(&n.id)
+                .map(|ds| ds.iter().all(|d| completed.contains(d)))
+                .unwrap_or(true);
+            if dep_ok {
+                ready_indices.push(i);
+            }
         }
 
-        let node_started = Instant::now();
+        if ready_indices.is_empty() {
+            // Cycle-breaker fallback if an uncompleted enabled node remains due to cyclic user edges
+            if let Some(pos) = nodes
+                .iter()
+                .position(|n| n.enabled && !completed.contains(&n.id))
+            {
+                ready_indices.push(pos);
+            } else {
+                break;
+            }
+        }
+
         let leader = team
             .iter()
             .find(|m| m.is_leader)
@@ -513,6 +960,84 @@ pub async fn run_workflow_graph(
             .cloned()
             .unwrap_or_else(|| leader.clone());
 
+        // ─── TRUE CONCURRENT PARALLEL BRANCHES (e.g. Frontend || Backend) ────
+        let ready_agent_steps: Vec<usize> = ready_indices
+            .iter()
+            .copied()
+            .filter(|&i| nodes[i].kind == "agent_step")
+            .collect();
+
+        if ready_agent_steps.len() >= 2 {
+            set_phase(&hub, &live, "developing");
+            let arch_notes = blueprint
+                .as_ref()
+                .map(|b| b.architecture_notes.clone())
+                .unwrap_or_default();
+            let entry_file = blueprint
+                .as_ref()
+                .map(|b| b.entry_file.clone())
+                .unwrap_or_else(|| "index.html".into());
+            let bb_snap = blackboard.values().cloned().collect::<Vec<_>>().join("\n\n");
+
+            for &idx in &ready_agent_steps {
+                let nid = nodes[idx].id.clone();
+                update_node_run(&hub, &live, &nid, |nr| {
+                    nr.status = "running".into();
+                    nr.attempts += 1;
+                    nr.verdict = "并行分支同步执行中...".into();
+                });
+            }
+
+            let mut handles = Vec::new();
+            for idx in ready_agent_steps {
+                let n = nodes[idx].clone();
+                handles.push(tokio::spawn(execute_agent_step_node(
+                    Arc::clone(&hub),
+                    Arc::clone(&live),
+                    n,
+                    team.clone(),
+                    default_coder.clone(),
+                    project_dir.clone(),
+                    original_wish.clone(),
+                    delta_wish.clone(),
+                    iteration,
+                    roundtable_summary.clone(),
+                    arch_notes.clone(),
+                    entry_file.clone(),
+                    bb_snap.clone(),
+                    rework_feedback.clone(),
+                    cancel_rx.clone(),
+                )));
+            }
+
+            let mut any_failed_err: Option<String> = None;
+            for h in handles {
+                if let Ok((nid, ok, summary_txt, err_msg)) = h.await {
+                    if ok {
+                        blackboard.insert(nid.clone(), summary_txt);
+                        completed.insert(nid);
+                    } else {
+                        any_failed_err = Some(err_msg);
+                    }
+                }
+            }
+            if let Some(err) = any_failed_err {
+                mark_wish_failed_or_cancelled(
+                    &hub,
+                    &live,
+                    check_cancel(),
+                    &format!("并行分支执行失败：{}", err),
+                );
+                return;
+            }
+            continue;
+        }
+
+        // Single ready node execution
+        let cursor = ready_indices[0];
+        let node = nodes[cursor].clone();
+        let node_started = Instant::now();
+
         update_node_run(&hub, &live, &node.id, |nr| {
             nr.status = "running".into();
             nr.attempts += 1;
@@ -520,7 +1045,7 @@ pub async fn run_workflow_graph(
         });
 
         match node.kind.as_str() {
-            // ─── 1. ROUNDTABLE CONSENSUS NODE (Views -> Tech Stack -> Prototype) ───
+            // ─── 1. ROUNDTABLE CONSENSUS NODE ────────────────────────────────
             "roundtable" => {
                 set_phase(&hub, &live, "roundtable");
                 let synth = find_role(&team, &node.synthesizer_role, &leader).clone();
@@ -549,6 +1074,7 @@ pub async fn run_workflow_graph(
                 } else {
                     format!("\n【上游打回修改要求】\n{}\n", rework_feedback.trim())
                 };
+                let gran_blk = granularity_directive(&node.granularity);
 
                 if node.consensus_mode == "unanimous" && participants.len() >= 2 {
                     let mut transcript: Vec<String> = Vec::new();
@@ -573,10 +1099,11 @@ pub async fn run_workflow_graph(
                                 transcript.join("\n\n")
                             };
                             let prompt = format!(
-                                "你担任「{}」，正在「{}」圆桌第 {} 轮讨论。\n\n【目标需求】\n{}\n{}{}{}\n【当前目录】\n{}\n\n【历史讨论】\n{}\n\n请围绕「产品观点 → 技术选型 → 原型与架构设计」直接回应 @{}：\n- 若完全赞同当前方案且无遗漏，请在首行输出 `[AGREE]` 并简述确认要点；\n- 若需补充或反驳，请在首行输出 `[COUNTER]` 并给出具体可落地修正方案（350字以内）。",
+                                "你担任「{}」，正在「{}」圆桌第 {} 轮讨论。{}\n\n【目标需求】\n{}\n{}{}{}\n【当前目录摘要（已提供，请勿再调用工具探测目录）】\n{}\n\n【历史讨论】\n{}\n\n请围绕「产品观点 → 技术选型 → 原型与架构设计」直接回应 @{}：\n- 若完全赞同当前方案且无遗漏，请在首行输出 `[AGREE]` 并简述确认要点；\n- 若需补充或反驳，请在首行输出 `[COUNTER]` 并给出具体可落地修正方案（350字以内）。",
                                 spk.role_title,
                                 node.name,
                                 r,
+                                gran_blk,
                                 delta_wish.as_deref().unwrap_or(&original_wish),
                                 read_boss_notes_block(&live),
                                 extra_inst,
@@ -585,12 +1112,13 @@ pub async fn run_workflow_graph(
                                 hist,
                                 prev_speaker,
                             );
-                            let Ok(reply) = invoke_roundtable_speaker(
+                            let reply = match invoke_roundtable_speaker(
                                 &hub,
                                 &live,
                                 spk,
                                 &team,
                                 "roundtable",
+                                &node.id,
                                 r,
                                 if r == 1 && transcript.is_empty() {
                                     "proposal"
@@ -603,18 +1131,22 @@ pub async fn run_workflow_graph(
                                 cancel_rx.clone(),
                             )
                             .await
-                            else {
-                                update_node_run(&hub, &live, &node.id, |nr| {
-                                    nr.status = "failed".into();
-                                    nr.verdict = format!("{} 发言失败", spk.role_title);
-                                });
-                                mark_wish_failed_or_cancelled(
-                                    &hub,
-                                    &live,
-                                    check_cancel(),
-                                    &format!("圆桌节点 {} 发言失败", spk.role_title),
-                                );
-                                return;
+                            {
+                                Ok(txt) => txt,
+                                Err(e) => {
+                                    let reason = format!("{} 发言失败：{}", spk.role_title, e);
+                                    update_node_run(&hub, &live, &node.id, |nr| {
+                                        nr.status = "failed".into();
+                                        nr.verdict = clip(&reason, 160);
+                                    });
+                                    mark_wish_failed_or_cancelled(
+                                        &hub,
+                                        &live,
+                                        check_cancel(),
+                                        &reason,
+                                    );
+                                    return;
+                                }
                             };
                             transcript.push(format!(
                                 "### R{} · @{}\n{}",
@@ -652,6 +1184,7 @@ pub async fn run_workflow_graph(
                         &synth,
                         &team,
                         "roundtable",
+                        &node.id,
                         max_r,
                         "consensus",
                         "@全体成员",
@@ -681,32 +1214,36 @@ pub async fn run_workflow_graph(
                 } else {
                     let lead_prompt = if let Some(ref delta) = delta_wish {
                         format!(
-                            "你担任「{}」。发起人提出第 {} 轮迭代需求：\n\n【本轮需求】\n{}\n\n【原始目标】\n{}\n{}{}{}\n【当前文件】\n{}\n\n请先发表你的观点、技术选型建议与原型修改范围（450字以内）。",
+                            "你担任「{}」。发起人提出第 {} 轮迭代需求：{}{}\n\n【本轮需求】\n{}\n\n【原始目标】\n{}\n{}{}\n【当前目录摘要（已提供，请勿再调用工具探测目录）】\n{}\n\n请直接发表你的观点、技术选型建议与原型修改范围（450字以内）。",
                             synth.role_title,
                             iteration,
+                            gran_blk,
+                            read_boss_notes_block(&live),
                             delta,
                             original_wish,
-                            read_boss_notes_block(&live),
                             extra_inst,
                             rework_blk,
                             existing_files
                         )
                     } else {
                         format!(
-                            "你担任「{}」。请针对目标主持产品与架构圆桌首发方案：\n\n【目标需求】\n{}\n{}{}{}\n\n请系统给出：1. 产品观点与核心功能边界（全部真实可用）；2. 技术选型（若未指定框架，优先零构建依赖 HTML5 + CSS3 + ES Modules）；3. 原型结构与交互设计；4. 清晰验收标准。",
+                            "你担任「{}」。请针对目标主持产品与架构圆桌首发方案：{}{}\n\n【目标需求】\n{}\n{}{}\n【当前目录摘要（已提供，请勿再调用工具探测目录）】\n{}\n\n请直接输出完整结论：1. 产品观点与核心功能边界（全部真实可用）；2. 技术选型（若未指定框架，优先零构建依赖 HTML5 + CSS3 + ES Modules）；3. 原型结构与交互设计；4. 清晰验收标准。",
                             synth.role_title,
-                            original_wish,
+                            gran_blk,
                             read_boss_notes_block(&live),
+                            original_wish,
                             extra_inst,
                             rework_blk,
+                            existing_files,
                         )
                     };
-                    let Ok(lead_reply) = invoke_roundtable_speaker(
+                    let lead_reply = match invoke_roundtable_speaker(
                         &hub,
                         &live,
                         &synth,
                         &team,
                         "roundtable",
+                        &node.id,
                         1,
                         "proposal",
                         "@全体成员",
@@ -715,13 +1252,22 @@ pub async fn run_workflow_graph(
                         cancel_rx.clone(),
                     )
                     .await
-                    else {
-                        update_node_run(&hub, &live, &node.id, |nr| {
-                            nr.status = "failed".into();
-                            nr.verdict = "提案生成失败".into();
-                        });
-                        mark_wish_failed_or_cancelled(&hub, &live, check_cancel(), "圆桌提案失败");
-                        return;
+                    {
+                        Ok(txt) => txt,
+                        Err(e) => {
+                            let reason = format!("{} 提案失败：{}", synth.role_title, e);
+                            update_node_run(&hub, &live, &node.id, |nr| {
+                                nr.status = "failed".into();
+                                nr.verdict = clip(&reason, 160);
+                            });
+                            mark_wish_failed_or_cancelled(
+                                &hub,
+                                &live,
+                                check_cancel(),
+                                &reason,
+                            );
+                            return;
+                        }
                     };
 
                     let mut notes = vec![format!(
@@ -739,19 +1285,20 @@ pub async fn run_workflow_graph(
                             return;
                         }
                         let critique_prompt = format!(
-                            "你担任「{}」。请审阅前面队友的方案并直接回应 @{}：\n\n{}\n\n【目标需求】\n{}\n{}\n\n请从你的专业视角发表独立看法，聚焦技术选型、原型设计隐患以及你岗位管辖的接口契约或文件边界（350字以内）。",
+                            "你担任「{}」。请审阅前面队友的方案并直接回应 @{}（无需探测目录，直接发表观点）：\n\n{}\n\n【目标需求】\n{}\n{}\n\n请从你的专业视角发表独立看法，聚焦技术选型、原型设计隐患以及你岗位管辖的接口契约或文件边界（350字以内）。",
                             rev.role_title,
                             prev_title,
                             notes.join("\n\n"),
                             delta_wish.as_deref().unwrap_or(&original_wish),
                             read_boss_notes_block(&live),
                         );
-                        let Ok(rev_reply) = invoke_roundtable_speaker(
+                        let rev_reply = match invoke_roundtable_speaker(
                             &hub,
                             &live,
                             rev,
                             &team,
                             "roundtable",
+                            &node.id,
                             round_no,
                             "critique",
                             &format!("@{}", prev_title),
@@ -760,18 +1307,22 @@ pub async fn run_workflow_graph(
                             cancel_rx.clone(),
                         )
                         .await
-                        else {
-                            update_node_run(&hub, &live, &node.id, |nr| {
-                                nr.status = "failed".into();
-                                nr.verdict = format!("{} 评审失败", rev.role_title);
-                            });
-                            mark_wish_failed_or_cancelled(
-                                &hub,
-                                &live,
-                                check_cancel(),
-                                &format!("{} 评审失败", rev.role_title),
-                            );
-                            return;
+                        {
+                            Ok(txt) => txt,
+                            Err(e) => {
+                                let reason = format!("{} 评审失败：{}", rev.role_title, e);
+                                update_node_run(&hub, &live, &node.id, |nr| {
+                                    nr.status = "failed".into();
+                                    nr.verdict = clip(&reason, 160);
+                                });
+                                mark_wish_failed_or_cancelled(
+                                    &hub,
+                                    &live,
+                                    check_cancel(),
+                                    &reason,
+                                );
+                                return;
+                            }
                         };
                         notes.push(format!(
                             "### @{} 意见\n{}",
@@ -790,12 +1341,13 @@ pub async fn run_workflow_graph(
                     });
                 }
 
-                // Optional user review pause after Roundtable (tech selection & prototype design view!)
                 if node.pause_for_review {
                     {
                         let mut g = live.lock().unwrap();
-                        g.waiting_gate_reason =
-                            format!("圆桌「{}」已完成技术选型与原型方案，请查看后点击放行，或填意见打回重议", node.name);
+                        g.waiting_gate_reason = format!(
+                            "圆桌「{}」已完成技术选型与原型方案，请查看后点击放行，或填意见打回重议",
+                            node.name
+                        );
                     }
                     update_node_run(&hub, &live, &node.id, |nr| {
                         nr.status = "waiting_gate".into();
@@ -827,7 +1379,8 @@ pub async fn run_workflow_graph(
                     });
                 }
 
-                cursor += 1;
+                blackboard.insert(node.id.clone(), clip(&roundtable_summary, 2400));
+                completed.insert(node.id.clone());
             }
 
             // ─── 2. LEADER PLAN & HAND-WRITTEN WORKER PROMPT DISPATCH ────────
@@ -843,8 +1396,9 @@ pub async fn run_workflow_graph(
                     .unwrap_or(&planner.role_key);
 
                 let plan_prompt = format!(
-                    "请作为团队 Leader「{}」整理圆桌共识并正式下达任务派工单，输出严格可解析的 JSON 蓝图（置于 ```json ... ``` 代码块中）。\n\n【目标需求】\n{}\n{}{}{}\n\n【上游圆桌共议结果（请充分吸收其中的技术选型与原型设计）】\n{}\n\n【当前目录已有文件】\n{}\n\n【团队编制与能力清单（同一成员可负责多个模块；请为每个模块在 `workerPrompt` 中亲手写一份给该成员量身定制的完整开发提示词！）】\n{}\n\nJSON 格式：\n```json\n{{\n  \"projectName\": \"项目名\",\n  \"summary\": \"一句话概述\",\n  \"techStack\": \"HTML5 + CSS3 + ES Modules\",\n  \"entryFile\": \"index.html\",\n  \"previewType\": \"web\",\n  \"buildCommand\": \"\",\n  \"testCommand\": \"\",\n  \"launchCommand\": \"\",\n  \"architectureNotes\": \"共享 DOM ID、CSS 变量、模块导出接口约定\",\n  \"modules\": [\n    {{\n      \"id\": \"scaffold\",\n      \"title\": \"壳层与视觉系统\",\n      \"description\": \"创建入口 HTML 与样式系统\",\n      \"ownerRole\": \"{}\",\n      \"assignReason\": \"该成员擅长现代视觉布局且具备写入权限\",\n      \"workerPrompt\": \"你是本项目的界面负责工程师，请严格按以下要求创建 index.html 与 css/styles.css：1) 布局分为左侧歌单栏、主播放区与底部控制条... 2) 必须提供 #playBtn、#waveformCanvas 等精确 DOM ID... 3) 禁止使用占位死按钮...\",\n      \"dependsOn\": [],\n      \"targetFiles\": [\"index.html\", \"css/styles.css\"],\n      \"contract\": \"明确 DOM ID 与入口脚本路径\",\n      \"acceptanceCriteria\": \"结构完整、无错位\"\n    }}\n  ]\n}}\n```\nmodules 控制在 2~5 个，目标文件尽量不重叠以支持并行；ownerRole 仅可从 [{}] 中选择；每个模块都必须填写具体可执行的 `workerPrompt`。",
+                    "请作为团队 Leader「{}」整理圆桌共识并正式下达任务派工单，输出严格可解析的 JSON 蓝图（置于 ```json ... ``` 代码块中）。{}\n\n【目标需求】\n{}\n{}{}{}\n\n【上游圆桌共议结果（请充分吸收其中的技术选型与原型设计）】\n{}\n\n【当前目录已有文件】\n{}\n\n【团队编制与能力清单（同一成员可负责多个模块；请为每个模块在 `workerPrompt` 中亲手写一份给该成员量身定制的完整开发提示词！）】\n{}\n\nJSON 格式：\n```json\n{{\n  \"projectName\": \"项目名\",\n  \"summary\": \"一句话概述\",\n  \"techStack\": \"HTML5 + CSS3 + ES Modules\",\n  \"entryFile\": \"index.html\",\n  \"previewType\": \"web\",\n  \"buildCommand\": \"\",\n  \"testCommand\": \"\",\n  \"launchCommand\": \"\",\n  \"architectureNotes\": \"共享 DOM ID、CSS 变量、模块导出接口约定\",\n  \"modules\": [\n    {{\n      \"id\": \"scaffold\",\n      \"title\": \"壳层与视觉系统\",\n      \"description\": \"创建入口 HTML 与样式系统\",\n      \"ownerRole\": \"{}\",\n      \"assignReason\": \"该成员擅长现代视觉布局且具备写入权限\",\n      \"workerPrompt\": \"你是本项目的界面负责工程师，请严格按以下要求创建 index.html 与 css/styles.css...\",\n      \"dependsOn\": [],\n      \"targetFiles\": [\"index.html\", \"css/styles.css\"],\n      \"contract\": \"明确 DOM ID 与入口脚本路径\",\n      \"acceptanceCriteria\": \"结构完整、无错位\"\n    }}\n  ]\n}}\n```\nmodules 控制在 2~5 个，目标文件尽量不重叠以支持并行；ownerRole 仅可从 [{}] 中选择；每个模块都必须填写具体可执行的 `workerPrompt`。",
                     planner.role_title,
+                    granularity_directive(&node.granularity),
                     delta_wish.as_deref().unwrap_or(&original_wish),
                     read_boss_notes_block(&live),
                     if node.instruction.trim().is_empty() {
@@ -868,12 +1422,13 @@ pub async fn run_workflow_graph(
                     valid_keys.join(", "),
                 );
 
-                let Ok(plan_reply) = invoke_roundtable_speaker(
+                let plan_reply = match invoke_roundtable_speaker(
                     &hub,
                     &live,
                     &planner,
                     &team,
                     "roundtable",
+                    &node.id,
                     iteration,
                     "consensus",
                     "@全体成员",
@@ -882,13 +1437,17 @@ pub async fn run_workflow_graph(
                     cancel_rx.clone(),
                 )
                 .await
-                else {
-                    update_node_run(&hub, &live, &node.id, |nr| {
-                        nr.status = "failed".into();
-                        nr.verdict = "蓝图派工失败".into();
-                    });
-                    mark_wish_failed_or_cancelled(&hub, &live, check_cancel(), "Leader 派工失败");
-                    return;
+                {
+                    Ok(txt) => txt,
+                    Err(e) => {
+                        let reason = format!("Leader 派工失败：{}", e);
+                        update_node_run(&hub, &live, &node.id, |nr| {
+                            nr.status = "failed".into();
+                            nr.verdict = clip(&reason, 160);
+                        });
+                        mark_wish_failed_or_cancelled(&hub, &live, check_cancel(), &reason);
+                        return;
+                    }
                 };
 
                 let (bp, mods) = parse_wish_plan(
@@ -964,7 +1523,7 @@ pub async fn run_workflow_graph(
                     nr.output_preview = bp.summary.clone();
                     nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                 });
-                cursor += 1;
+                completed.insert(node.id.clone());
             }
 
             // ─── 3. PARALLEL WORKER MODULE EXECUTION NODE ────────────────────
@@ -1009,7 +1568,7 @@ pub async fn run_workflow_graph(
                             description: delta_wish.clone().unwrap_or_else(|| original_wish.clone()),
                             owner_role: dev.role_key.clone(),
                             assign_reason: if node.assign_reason.is_empty() {
-                                format!("工作流节点「{}」直接指派", node.name)
+                                format!("流程图节点「{}」直接指派", node.name)
                             } else {
                                 node.assign_reason.clone()
                             },
@@ -1028,7 +1587,11 @@ pub async fn run_workflow_graph(
                             dispatched_prompt: String::new(),
                             depends_on: vec![],
                             target_files: if i == 0 {
-                                vec!["index.html".into(), "css/styles.css".into(), "js/app.js".into()]
+                                vec![
+                                    "index.html".into(),
+                                    "css/styles.css".into(),
+                                    "js/app.js".into(),
+                                ]
                             } else {
                                 dev.owned_paths.clone()
                             },
@@ -1064,7 +1627,7 @@ pub async fn run_workflow_graph(
                         .map(|m| m.id.clone())
                         .collect();
 
-                    let mut ready_indices: Vec<usize> = Vec::new();
+                    let mut mod_ready: Vec<usize> = Vec::new();
                     let mut claimed_files: HashSet<String> = HashSet::new();
 
                     for (i, m) in modules.iter().enumerate() {
@@ -1074,7 +1637,7 @@ pub async fn run_workflow_graph(
                         if !m.depends_on.iter().all(|d| completed_ids.contains(d)) {
                             continue;
                         }
-                        let collides = !ready_indices.is_empty()
+                        let collides = !mod_ready.is_empty()
                             && m.target_files
                                 .iter()
                                 .any(|f| claimed_files.contains(&f.to_ascii_lowercase()));
@@ -1084,21 +1647,21 @@ pub async fn run_workflow_graph(
                         for f in &m.target_files {
                             claimed_files.insert(f.to_ascii_lowercase());
                         }
-                        ready_indices.push(i);
-                        if ready_indices.len() >= 3 {
+                        mod_ready.push(i);
+                        if mod_ready.len() >= 3 {
                             break;
                         }
                     }
 
-                    if ready_indices.is_empty() {
+                    if mod_ready.is_empty() {
                         if let Some(pos) = modules.iter().position(|m| m.status == "pending") {
-                            ready_indices.push(pos);
+                            mod_ready.push(pos);
                         } else {
                             break;
                         }
                     }
 
-                    for &i in &ready_indices {
+                    for &i in &mod_ready {
                         modules[i].status = "running".into();
                         modules[i].attempts += 1;
                     }
@@ -1117,9 +1680,10 @@ pub async fn run_workflow_graph(
                             node.instruction.trim()
                         ));
                     }
+                    boss_notes_now.push_str(granularity_directive(&node.granularity));
 
                     let mut handles = Vec::new();
-                    for idx in ready_indices {
+                    for idx in mod_ready {
                         let m = modules[idx].clone();
                         let hub_s = Arc::clone(&hub);
                         let wid_s = wish_id.clone();
@@ -1199,171 +1763,54 @@ pub async fn run_workflow_graph(
                     );
                     nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                 });
-                cursor += 1;
+                completed.insert(node.id.clone());
             }
 
-            // ─── 4. SPECIALIST / MULTI-AGENT COLLABORATIVE STEP ──────────────
-            // Supports BOTH 1 specialist AND multiple collaborating members inside ONE node!
+            // ─── 4. SINGLE SPECIALIST / MULTI-AGENT COLLABORATIVE STEP ───────
             "agent_step" => {
                 set_phase(&hub, &live, "integrating");
-                let mut collaborators: Vec<WishTeamMember> = if !node.participant_roles.is_empty() {
-                    node.participant_roles
-                        .iter()
-                        .filter_map(|rk| team.iter().find(|m| m.role_key == *rk).cloned())
-                        .collect()
-                } else {
-                    vec![]
-                };
-                if collaborators.is_empty() {
-                    collaborators
-                        .push(find_role(&team, &node.assignee_role, &default_coder).clone());
-                }
-
                 let arch_notes = blueprint
                     .as_ref()
-                    .map(|b| b.architecture_notes.as_str())
-                    .unwrap_or("");
+                    .map(|b| b.architecture_notes.clone())
+                    .unwrap_or_default();
                 let entry_file = blueprint
                     .as_ref()
-                    .map(|b| b.entry_file.as_str())
-                    .unwrap_or("index.html");
-                let perm = if node.permission_mode.trim().is_empty() {
-                    "workspace-write"
+                    .map(|b| b.entry_file.clone())
+                    .unwrap_or_else(|| "index.html".into());
+                let bb_snap = blackboard.values().cloned().collect::<Vec<_>>().join("\n\n");
+                let (nid, ok, summary_txt, err_msg) = execute_agent_step_node(
+                    Arc::clone(&hub),
+                    Arc::clone(&live),
+                    node.clone(),
+                    team.clone(),
+                    default_coder.clone(),
+                    project_dir.clone(),
+                    original_wish.clone(),
+                    delta_wish.clone(),
+                    iteration,
+                    roundtable_summary.clone(),
+                    arch_notes,
+                    entry_file,
+                    bb_snap,
+                    rework_feedback.clone(),
+                    cancel_rx.clone(),
+                )
+                .await;
+                if ok {
+                    blackboard.insert(nid.clone(), summary_txt);
+                    completed.insert(nid);
+                } else if check_cancel() {
+                    mark_wish_failed_or_cancelled(&hub, &live, true, "节点已取消");
+                    return;
                 } else {
-                    node.permission_mode.trim()
-                };
-
-                let base_brief = if !node.worker_prompt.trim().is_empty() {
-                    format!(
-                        "【Leader 亲笔下发给本节点的专属提示词】\n{}",
-                        node.worker_prompt.trim()
-                    )
-                } else if !node.instruction.trim().is_empty() {
-                    node.instruction.trim().to_string()
-                } else {
-                    format!(
-                        "对目录 `{}` 中所有已生成文件进行系统集成与体验打磨：\n1. 核对 HTML/JS/CSS 引用路径、导入导出、DOM ID 与事件监听完整无遗漏；\n2. 补齐缺失细节与交互状态；\n3. 确保入口 `{}` 打开即可运行。",
-                        project_dir, entry_file
-                    )
-                };
-
-                let mut collab_notes: Vec<String> = Vec::new();
-                let mut total_written = 0usize;
-                let mut any_ok = false;
-                let mut last_err = String::new();
-
-                for (ci, member) in collaborators.iter().enumerate() {
-                    if check_cancel() {
-                        mark_wish_failed_or_cancelled(&hub, &live, true, "协作节点已取消");
-                        return;
-                    }
-                    let disk_inventory = summarize_disk_files(&project_dir);
-                    let peer_handover = if collab_notes.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            "\n\n【本节点前序协作成员产出（请在此基础上接力完善，勿重复覆盖）】\n{}\n",
-                            collab_notes.join("\n\n")
-                        )
-                    };
-                    let collab_label = if collaborators.len() > 1 {
-                        format!("（同节点第 {}/{} 位协作成员）", ci + 1, collaborators.len())
-                    } else {
-                        String::new()
-                    };
-                    let step_prompt = format!(
-                        "你担任「{}」{}，当前执行工作流节点「{}」。\n\n【目标需求】\n{}\n{}{}\n\n【上游圆桌共识】\n{}\n\n【架构约定】\n{}\n\n【当前磁盘文件】\n{}\n\n【各模块汇报】\n{}{}\n\n【本节点任务】\n{}\n\n本地 CLI 请直接改盘；纯 HTTP 模型请用 ```ext:relative/path 输出完整更新文件。",
-                        member.role_title,
-                        collab_label,
-                        node.name,
-                        delta_wish.as_deref().unwrap_or(&original_wish),
-                        read_boss_notes_block(&live),
-                        if rework_feedback.trim().is_empty() {
-                            String::new()
-                        } else {
-                            format!("\n【打回修订要求】\n{}\n", rework_feedback.trim())
-                        },
-                        if roundtable_summary.is_empty() {
-                            "（无）"
-                        } else {
-                            &roundtable_summary
-                        },
-                        arch_notes,
-                        disk_inventory,
-                        blackboard.values().cloned().collect::<Vec<_>>().join("\n\n"),
-                        peer_handover,
-                        base_brief,
-                    );
-
-                    let reply_target = if ci == 0 {
-                        "@并行开发团队".to_string()
-                    } else {
-                        format!("@{}", collaborators[ci - 1].role_title)
-                    };
-                    match invoke_roundtable_speaker(
+                    mark_wish_failed_or_cancelled(
                         &hub,
                         &live,
-                        member,
-                        &team,
-                        "integrating",
-                        iteration,
-                        "progress",
-                        &reply_target,
-                        &step_prompt,
-                        perm,
-                        cancel_rx.clone(),
-                    )
-                    .await
-                    {
-                        Ok(out) => {
-                            any_ok = true;
-                            let written = materialize_code_blocks(&project_dir, &out);
-                            total_written += written.len();
-                            collab_notes.push(format!(
-                                "### @{} 完成内容\n{}",
-                                member.role_title,
-                                clip(&out, 1200)
-                            ));
-                        }
-                        Err(e) => {
-                            last_err = e.to_string();
-                        }
-                    }
-                }
-
-                let names = collaborators
-                    .iter()
-                    .map(|m| m.role_title.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" + ");
-                if any_ok {
-                    blackboard.insert(
-                        node.id.clone(),
-                        format!(
-                            "节点「{}」({}) 完成：\n{}",
-                            node.name,
-                            names,
-                            collab_notes.join("\n")
-                        ),
+                        false,
+                        &format!("节点「{}」执行失败：{}", node.name, err_msg),
                     );
-                    update_node_run(&hub, &live, &node.id, |nr| {
-                        nr.status = "passed".into();
-                        nr.verdict = if total_written > 0 {
-                            format!("{} 协作更新 {} 个文件", names, total_written)
-                        } else {
-                            format!("{} 协作完成", names)
-                        };
-                        nr.output_preview = clip(&collab_notes.join("\n"), 240);
-                        nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
-                    });
-                } else {
-                    update_node_run(&hub, &live, &node.id, |nr| {
-                        nr.status = "failed".into();
-                        nr.verdict = clip(&last_err, 140);
-                        nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
-                    });
+                    return;
                 }
-                cursor += 1;
             }
 
             // ─── 5. CONDITIONAL VERIFICATION & REWORK ROUTING GATE ───────────
@@ -1462,6 +1909,7 @@ pub async fn run_workflow_graph(
                         &judge,
                         &team,
                         "qa_healing",
+                        &node.id,
                         qa_round,
                         "qa_report",
                         "@开发团队",
@@ -1563,7 +2011,7 @@ pub async fn run_workflow_graph(
                         nr.output_preview = clip(&summary, 240);
                         nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                     });
-                    cursor += 1;
+                    completed.insert(node.id.clone());
                     continue;
                 }
 
@@ -1580,7 +2028,7 @@ pub async fn run_workflow_graph(
                         nr.output_preview = clip(&summary, 240);
                         nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                     });
-                    cursor += 1;
+                    completed.insert(node.id.clone());
                     continue;
                 }
 
@@ -1612,6 +2060,7 @@ pub async fn run_workflow_graph(
                                 .rposition(|n| n.kind == "parallel_dev" || n.kind == "agent_step")
                         })
                         .unwrap_or_else(|| cursor.saturating_sub(1));
+                    let target_id = nodes[target_idx].id.clone();
                     let target_name = nodes[target_idx].name.clone();
                     rework_feedback = format!(
                         "检验节点「{}」第 {} 轮未通过（{} 分 / 门槛 {}）：\n{}\n\n构建输出：{}\n测试输出：{}",
@@ -1631,10 +2080,18 @@ pub async fn run_workflow_graph(
                         nr.status = "looping".into();
                         nr.score = Some(score);
                         nr.routed_to = route_label;
-                        nr.verdict = format!("{} 分未达标，触发工作流回跳", score);
+                        nr.verdict = format!("{} 分未达标，触发流程图回跳", score);
                         nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                     });
-                    cursor = target_idx;
+                    reset_subgraph_for_rework(
+                        &hub,
+                        &live,
+                        &nodes,
+                        &deps,
+                        &target_id,
+                        &node.id,
+                        &mut completed,
+                    );
                     continue;
                 }
 
@@ -1699,6 +2156,7 @@ pub async fn run_workflow_graph(
                     &fix_member,
                     &team,
                     "qa_healing",
+                    &node.id,
                     qa_round,
                     "progress",
                     &format!("@{}", judge.role_title),
@@ -1747,13 +2205,22 @@ pub async fn run_workflow_graph(
                             .iter()
                             .position(|n| n.id == node.goto_node_id && n.id != node.id)
                             .unwrap_or_else(|| cursor.saturating_sub(1));
+                        let target_id = nodes[target_idx].id.clone();
                         let target_name = nodes[target_idx].name.clone();
                         update_node_run(&hub, &live, &node.id, |nr| {
                             nr.status = "looping".into();
                             nr.routed_to = format!("人工打回至「{}」", target_name);
                             nr.verdict = "人工要求返工".into();
                         });
-                        cursor = target_idx;
+                        reset_subgraph_for_rework(
+                            &hub,
+                            &live,
+                            &nodes,
+                            &deps,
+                            &target_id,
+                            &node.id,
+                            &mut completed,
+                        );
                         continue;
                     }
                     _ => {
@@ -1765,13 +2232,13 @@ pub async fn run_workflow_graph(
                             nr.verdict = "人工审核通过".into();
                             nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                         });
-                        cursor += 1;
+                        completed.insert(node.id.clone());
                     }
                 }
             }
 
             _ => {
-                cursor += 1;
+                completed.insert(node.id.clone());
             }
         }
     }

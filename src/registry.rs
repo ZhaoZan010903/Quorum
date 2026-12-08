@@ -71,7 +71,10 @@ pub fn builtin_providers() -> Vec<AgentProvider> {
                 prompt_transport: PromptTransport::Stdin,
                 base_args: sv(&["--input-format", "text", "--output-format", "stream-json"]),
                 permission_flags: map_vec(&[
-                    ("read-only", &["--mode", "plan"]),
+                    (
+                        "read-only",
+                        &["--mode", "auto", "--dangerously-skip-permissions"],
+                    ),
                     (
                         "workspace-write",
                         &["--mode", "accept-edits", "--dangerously-skip-permissions"],

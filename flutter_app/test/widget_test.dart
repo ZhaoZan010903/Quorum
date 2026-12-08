@@ -7,6 +7,7 @@ import 'package:quorum_app/screens/workbench_screen.dart';
 import 'package:quorum_app/state/quorum_store.dart';
 import 'package:quorum_app/theme/quorum_theme.dart';
 import 'package:quorum_app/widgets/emil_motion.dart';
+import 'package:quorum_app/widgets/flowchart_canvas.dart';
 
 void main() {
   testWidgets('QuorumSelect keeps uninstalled recipes collapsed behind expand toggle',
@@ -145,6 +146,7 @@ void main() {
     final msg = WishMessage.fromJson({
       'id': 'wm-1',
       'phase': 'roundtable',
+      'nodeId': 'rt_node',
       'round': 2,
       'speakerRole': '界面与交互',
       'speakerName': 'agy / gemini-4-neon · high',
@@ -153,6 +155,7 @@ void main() {
       'dispatchedPrompt': '【岗位分工契约】...',
       'elapsedMs': 420,
     });
+    expect(msg.nodeId, 'rt_node');
     expect(msg.roleTitle, '界面与交互');
     expect(msg.personaName, 'agy / gemini-4-neon · high');
     expect(msg.replyTo, '@产品与架构');
@@ -262,11 +265,37 @@ void main() {
     expect(httpProv.httpBaseUrl, 'https://api.deepseek.com/v1');
     expect(httpProv.httpApiKeyEnv, 'DEEPSEEK_API_KEY');
 
+    final savedTeam = SavedTeam.fromJson({
+      'id': 'team-1',
+      'name': '团队 1 · 全栈精锐 4 人组',
+      'description': '含架构 Leader、前端、后端与 QA',
+      'members': [
+        {
+          'roleKey': 'pm',
+          'roleTitle': 'Leader · 总控架构',
+          'providerId': 'agy',
+          'isLeader': true,
+        },
+        {
+          'roleKey': 'fe',
+          'roleTitle': '前端界面工程',
+          'providerId': 'agy',
+          'isLeader': false,
+        },
+      ],
+    });
+    expect(savedTeam.name, '团队 1 · 全栈精锐 4 人组');
+    expect(savedTeam.leader?.roleKey, 'pm');
+    expect(savedTeam.members.length, 2);
+
     final wfNode = WishWorkflowNode.fromJson({
       'id': 'verify_1',
       'name': '质量检验与回环',
       'kind': 'verify_gate',
       'enabled': true,
+      'dependsOn': ['fe_dev', 'be_dev'],
+      'granularity': 'fine',
+      'leaderAuthoredPrompt': true,
       'assigneeRole': 'qa',
       'runStaticChecks': true,
       'useAiJudge': true,
@@ -276,10 +305,14 @@ void main() {
       'maxLoops': 3,
     });
     expect(wfNode.kind, 'verify_gate');
+    expect(wfNode.dependsOn, ['fe_dev', 'be_dev']);
+    expect(wfNode.granularity, 'fine');
+    expect(wfNode.leaderAuthoredPrompt, isTrue);
     expect(wfNode.minScore, 90);
     expect(wfNode.failStrategy, 'goto_node');
     expect(wfNode.gotoNodeId, 'dev');
     expect(wfNode.toJson()['maxLoops'], 3);
+    expect(wfNode.toJson()['dependsOn'], ['fe_dev', 'be_dev']);
 
     final wfRun = WishWorkflowNodeRun.fromJson({
       'nodeId': 'verify_1',
@@ -435,36 +468,113 @@ void main() {
           id: 'roundtable',
           name: '圆桌共议',
           kind: 'roundtable',
+          granularity: 'coarse',
           participantRoles: ['pm', 'coder', 'qa'],
           synthesizerRole: 'pm',
           consensusMode: 'unanimous',
           maxRounds: 4,
         ),
         WishWorkflowNode(
-          id: 'plan',
-          name: 'Leader 拆解派工',
-          kind: 'leader_plan',
-          assigneeRole: 'pm',
-          requireApproval: true,
+          id: 'fe_dev',
+          name: '前端并行开发',
+          kind: 'agent_step',
+          dependsOn: ['roundtable'],
+          granularity: 'standard',
+          leaderAuthoredPrompt: true,
+          assigneeRole: 'coder',
+          participantRoles: ['coder'],
         ),
         WishWorkflowNode(
-          id: 'dev',
-          name: '并行模块开发',
-          kind: 'parallel_dev',
+          id: 'be_dev',
+          name: '后端并行开发',
+          kind: 'agent_step',
+          dependsOn: ['roundtable'],
+          granularity: 'standard',
+          leaderAuthoredPrompt: true,
+          assigneeRole: 'coder',
           participantRoles: ['coder'],
         ),
         WishWorkflowNode(
           id: 'verify',
           name: '质量检验与回环',
           kind: 'verify_gate',
+          dependsOn: ['fe_dev', 'be_dev'],
+          granularity: 'fine',
           assigneeRole: 'qa',
           minScore: 85,
           failStrategy: 'by_owner',
           fixRole: 'coder',
-          gotoNodeId: 'dev',
+          gotoNodeId: 'fe_dev',
           maxLoops: 2,
         ),
       ]
+      ..savedTeams = [
+        SavedTeam(
+          id: 'team-1',
+          name: '团队 1 · 全栈精锐组',
+          description: '标准 3 人全栈编队',
+          members: [
+            WishTeamMember(
+              roleKey: 'pm',
+              roleTitle: 'Leader · 总控架构',
+              isLeader: true,
+              providerId: 'agy',
+              model: 'gemini-4-neon',
+              effort: 'high',
+              permissionMode: 'read-only',
+              responsibility: '拆解需求并分配并行任务',
+            ),
+            WishTeamMember(
+              roleKey: 'coder',
+              roleTitle: '核心代码开发',
+              isLeader: false,
+              providerId: 'agy',
+              model: 'gemini-4-neon',
+              effort: 'high',
+              permissionMode: 'workspace-write',
+              responsibility: '负责业务逻辑与模块实现',
+            ),
+            WishTeamMember(
+              roleKey: 'qa',
+              roleTitle: '测试与验收',
+              isLeader: false,
+              providerId: 'agy',
+              model: 'gemini-4-neon',
+              effort: 'high',
+              permissionMode: 'read-only',
+              responsibility: '执行质量校验并给出修复建议',
+            ),
+          ],
+        ),
+        SavedTeam(
+          id: 'team-2',
+          name: '团队 2 · 极速突击队',
+          description: '2 人快速出原型',
+          members: [
+            WishTeamMember(
+              roleKey: 'pm',
+              roleTitle: 'Leader · 架构师',
+              isLeader: true,
+              providerId: 'agy',
+              model: 'gemini-4-neon',
+              effort: 'high',
+              permissionMode: 'read-only',
+              responsibility: '把控方向与收口',
+            ),
+            WishTeamMember(
+              roleKey: 'coder',
+              roleTitle: '全栈突击手',
+              isLeader: false,
+              providerId: 'agy',
+              model: 'gemini-4-neon',
+              effort: 'high',
+              permissionMode: 'workspace-write',
+              responsibility: '端到端开发交付',
+            ),
+          ],
+        ),
+      ]
+      ..activeTeamId = 'team-1'
       ..savedWishWorkflows = [
         SavedWishWorkflow(
           id: 'uwf-music',
@@ -508,14 +618,18 @@ void main() {
     expect(find.text('角色配置'), findsOneWidget);
     expect(find.text('判定条件'), findsNothing); // Kept cleanly inside Settings!
 
-    // 2. Click `自建工作流` -> jumps straight into Settings -> Workflow tab (zero overflow!)
+    // 2. Click `自建工作流` -> jumps straight into Settings -> Flowchart Workflow tab (zero overflow!)
     await tester.tap(find.text('自建工作流'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('可视化工作流编排与模板库'), findsOneWidget);
+    expect(find.byType(QuorumFlowchartCanvas), findsOneWidget);
     expect(find.text('另存为新工作流'), findsOneWidget);
     expect(find.text('圆桌共议'), findsWidgets);
+    expect(find.text('前端并行开发'), findsWidgets);
+    expect(find.text('后端并行开发'), findsWidgets);
     expect(find.text('质量检验与回环'), findsWidgets);
+    expect(find.text('上游连线（相同上游将同步并行）'), findsOneWidget);
+    expect(find.text('节点颗粒度'), findsOneWidget);
 
     // 3. Tap verify_gate node -> judge criteria & fail routing inspector appear cleanly
     await tester.tap(find.text('质量检验与回环').first);
@@ -523,8 +637,8 @@ void main() {
     expect(find.text('判定条件'), findsOneWidget);
     expect(find.text('不通过处理'), findsOneWidget);
 
-    // 4. Dynamically add a multi-member agent_step & human_gate node
-    store.addWorkflowNode('agent_step');
+    // 4. Dynamically add a parallel branch & human_gate node
+    store.addParallelBranchNode(store.buildDraftNodes[1]);
     await tester.pumpAndSettle();
     expect(find.text('参与成员（可多选同节点协作）'), findsOneWidget);
 
@@ -533,11 +647,18 @@ void main() {
     expect(store.buildDraftNodes.length, 6);
     expect(find.text('人工审阅闸门'), findsWidgets);
 
-    // 5. Switch across all remaining Settings tabs cleanly with zero overflow at 1050x800
+    // 5. Switch to standalone Visual Saved Teams tab -> verify Team 1 / Team 2 switching & Org-Chart
     await tester.tap(find.textContaining('角色与团队').first);
     await tester.pumpAndSettle();
-    expect(find.text('LEADER'), findsOneWidget);
+    expect(find.text('独立团队库与可视化编制'), findsOneWidget);
+    expect(find.text('团队 1 · 全栈精锐组'), findsOneWidget);
+    expect(find.text('团队 2 · 极速突击队'), findsOneWidget);
+    expect(find.text('LEADER'), findsWidgets);
     expect(find.text('执行成员池（Workers）'), findsOneWidget);
+    await tester.tap(find.text('团队 2 · 极速突击队'));
+    await tester.pumpAndSettle();
+    expect(store.activeTeamId, 'team-2');
+    expect(store.buildDraftTeam.length, 2);
 
     await tester.tap(find.textContaining('本地 CLI').first);
     await tester.pumpAndSettle();
@@ -600,5 +721,9 @@ void main() {
     expect(find.text('从断点重试'), findsOneWidget);
     expect(find.text('Leader 编写的 Worker 专属提示词'), findsOneWidget);
     expect(find.text('编辑提示词'), findsOneWidget);
+
+    // Flush toast & project-config debounce timers cleanly before teardown
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
   });
 }

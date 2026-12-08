@@ -240,6 +240,7 @@ class ProjectConfig {
     this.defaultPermissionMode = 'workspace-write',
     this.defaultEnablePlugins = true,
     this.roundtableParticipants = const [],
+    this.activeTeamId = '',
     this.wishTeam = const [],
     this.workflowMode = '',
     this.savedWorkflowId = '',
@@ -255,6 +256,7 @@ class ProjectConfig {
   final String defaultPermissionMode;
   final bool defaultEnablePlugins;
   final List<RoundtableParticipant> roundtableParticipants;
+  final String activeTeamId;
   final List<WishTeamMember> wishTeam;
   final String workflowMode; // '' | 'leader_auto' | 'user_defined'
   final String savedWorkflowId;
@@ -276,6 +278,7 @@ class ProjectConfig {
           .whereType<Map<String, dynamic>>()
           .map(RoundtableParticipant.fromJson)
           .toList(),
+      activeTeamId: (j['activeTeamId'] ?? '').toString(),
       wishTeam: ((j['wishTeam'] as List?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(WishTeamMember.fromJson)
@@ -301,6 +304,7 @@ class ProjectConfig {
         'defaultEnablePlugins': defaultEnablePlugins,
         'roundtableParticipants':
             roundtableParticipants.map((e) => e.toJson()).toList(),
+        'activeTeamId': activeTeamId,
         'wishTeam': wishTeam.map((e) => e.toJson()).toList(),
         'workflowMode': workflowMode,
         'savedWorkflowId': savedWorkflowId,
@@ -611,6 +615,57 @@ class RoundtableRun {
       );
 }
 
+class SavedTeam {
+  SavedTeam({
+    required this.id,
+    required this.name,
+    this.description = '',
+    List<WishTeamMember>? members,
+    this.builtin = false,
+    this.updatedAt = '',
+  }) : members = members ?? [];
+
+  String id;
+  String name;
+  String description;
+  List<WishTeamMember> members;
+  bool builtin;
+  String updatedAt;
+
+  WishTeamMember? get leader =>
+      members.where((m) => m.isLeader).firstOrNull ??
+      (members.isNotEmpty ? members.first : null);
+
+  SavedTeam copy() => SavedTeam(
+        id: id,
+        name: name,
+        description: description,
+        members: members.map((m) => m.copy()).toList(),
+        builtin: builtin,
+        updatedAt: updatedAt,
+      );
+
+  factory SavedTeam.fromJson(Map<String, dynamic> j) => SavedTeam(
+        id: (j['id'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        description: (j['description'] ?? '').toString(),
+        members: ((j['members'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(WishTeamMember.fromJson)
+            .toList(),
+        builtin: j['builtin'] == true,
+        updatedAt: (j['updatedAt'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'members': members.map((m) => m.toJson()).toList(),
+        'builtin': builtin,
+      };
+}
+
 class WishTeamMember {
   WishTeamMember({
     required this.roleKey,
@@ -721,6 +776,7 @@ class WishTeamMember {
 class WishMessage {
   WishMessage({
     required this.id,
+    this.nodeId = '',
     this.roleTitle = '',
     this.personaName = '',
     this.color = '#64748b',
@@ -736,6 +792,7 @@ class WishMessage {
   });
 
   final String id;
+  final String nodeId;
   final String roleTitle;
   final String personaName;
   final String color;
@@ -749,9 +806,10 @@ class WishMessage {
   final int elapsedMs;
   final String createdAt;
 
-  /// Matches Rust `src/model.rs` WishMessage (`speakerRole`, `speakerName`, `replyTo`, `dispatchedPrompt`).
+  /// Matches Rust `src/model.rs` WishMessage (`nodeId`, `speakerRole`, `speakerName`, `replyTo`, `dispatchedPrompt`).
   factory WishMessage.fromJson(Map<String, dynamic> j) => WishMessage(
         id: (j['id'] ?? '').toString(),
+        nodeId: (j['nodeId'] ?? '').toString(),
         roleTitle: (j['speakerRole'] ?? j['roleTitle'] ?? '').toString(),
         personaName: (j['speakerName'] ?? j['personaName'] ?? '').toString(),
         color: (j['color'] ?? '#64748b').toString(),
@@ -1046,6 +1104,9 @@ class WishWorkflowNode {
     required this.name,
     required this.kind,
     this.enabled = true,
+    List<String>? dependsOn,
+    this.granularity = 'standard',
+    this.leaderAuthoredPrompt = true,
     this.assigneeRole = '',
     List<String>? participantRoles,
     this.synthesizerRole = '',
@@ -1066,13 +1127,20 @@ class WishWorkflowNode {
     this.fixRole = '',
     this.gotoNodeId = '',
     this.maxLoops = 2,
-  }) : participantRoles = participantRoles ?? [];
+  })  : dependsOn = dependsOn ?? [],
+        participantRoles = participantRoles ?? [];
 
   String id;
   String name;
   /// roundtable | leader_plan | parallel_dev | agent_step | verify_gate | human_gate
   String kind;
   bool enabled;
+  /// Upstream DAG node IDs; multiple nodes sharing the same `dependsOn` execute in PARALLEL!
+  List<String> dependsOn;
+  /// coarse (宏观阶段) | standard (标准模块) | fine (细粒度任务)
+  String granularity;
+  /// When true on a fixed/custom node, Leader automatically authors a tailored `workerPrompt`!
+  bool leaderAuthoredPrompt;
   String assigneeRole;
   List<String> participantRoles;
   String synthesizerRole;
@@ -1099,6 +1167,9 @@ class WishWorkflowNode {
         name: name,
         kind: kind,
         enabled: enabled,
+        dependsOn: List<String>.from(dependsOn),
+        granularity: granularity,
+        leaderAuthoredPrompt: leaderAuthoredPrompt,
         assigneeRole: assigneeRole,
         participantRoles: List<String>.from(participantRoles),
         synthesizerRole: synthesizerRole,
@@ -1126,6 +1197,12 @@ class WishWorkflowNode {
         name: (j['name'] ?? '').toString(),
         kind: (j['kind'] ?? 'agent_step').toString(),
         enabled: j['enabled'] != false,
+        dependsOn: ((j['dependsOn'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList(),
+        granularity: (j['granularity'] ?? 'standard').toString(),
+        leaderAuthoredPrompt: j['leaderAuthoredPrompt'] != false,
         assigneeRole: (j['assigneeRole'] ?? '').toString(),
         participantRoles: ((j['participantRoles'] as List?) ?? const [])
             .map((e) => e.toString())
@@ -1157,6 +1234,9 @@ class WishWorkflowNode {
         'name': name,
         'kind': kind,
         'enabled': enabled,
+        'dependsOn': dependsOn,
+        'granularity': granularity,
+        'leaderAuthoredPrompt': leaderAuthoredPrompt,
         'assigneeRole': assigneeRole,
         'participantRoles': participantRoles,
         'synthesizerRole': synthesizerRole,

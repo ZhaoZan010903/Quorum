@@ -441,6 +441,32 @@ fn sanitize_team(hub: &Arc<EngineHub>, raw: Vec<WishTeamMember>) -> Vec<WishTeam
     cleaned
 }
 
+/// Seeds sensible initial standalone teams (Team 1, Team 2) dynamically from real usable providers.
+pub fn default_saved_teams(hub: &Arc<EngineHub>) -> Vec<SavedTeam> {
+    let empty = HashMap::new();
+    let fullstack = preview_auto_team(hub, &empty, "standard");
+    let fast_duo = preview_auto_team(hub, &empty, "minimal");
+    let now = Some(Utc::now());
+    vec![
+        SavedTeam {
+            id: "team-1".into(),
+            name: "团队 1 · 全栈精锐 4 人组".into(),
+            description: "Leader + 界面与交互 + 核心代码开发 + 测试与验收，适合完整产品从 0 到 1".into(),
+            members: fullstack,
+            builtin: false,
+            updated_at: now,
+        },
+        SavedTeam {
+            id: "team-2".into(),
+            name: "团队 2 · 极速双人突击队".into(),
+            description: "Leader + 核心开发双人组，适合工具脚本、快速原型与敏捷修 Bug".into(),
+            members: fast_duo,
+            builtin: false,
+            updated_at: now,
+        },
+    ]
+}
+
 /// Builds a clean, editable visual workflow node graph from a preset and the active team roster.
 pub fn default_workflow_nodes(
     preset: &str,
@@ -482,15 +508,110 @@ pub fn default_workflow_nodes(
         .map(|m| m.role_key.clone())
         .or_else(|| workers.first().cloned())
         .unwrap_or_else(|| leader_key.clone());
+    let designer_key = team
+        .iter()
+        .find(|m| matches!(m.role_key.as_str(), "designer" | "frontend" | "ui"))
+        .map(|m| m.role_key.clone())
+        .or_else(|| workers.first().cloned())
+        .unwrap_or_else(|| leader_key.clone());
     let loops = max_heal_rounds.min(5);
 
     match preset.trim() {
+        "parallel_fullstack" => {
+            let mut collab_pair = vec![designer_key.clone()];
+            if coder_key != designer_key {
+                collab_pair.push(coder_key.clone());
+            }
+            vec![
+                WishWorkflowNode {
+                    id: "roundtable".into(),
+                    name: "圆桌定案与接口契约".into(),
+                    kind: "roundtable".into(),
+                    enabled: true,
+                    depends_on: vec![],
+                    granularity: "coarse".into(),
+                    leader_authored_prompt: true,
+                    participant_roles: all_roles,
+                    synthesizer_role: leader_key.clone(),
+                    consensus_mode: "single_pass".into(),
+                    max_rounds: 3,
+                    pause_for_review: !autopilot,
+                    instruction: "明确产品原型、前后端数据接口契约与无冲突文件边界".into(),
+                    permission_mode: "read-only".into(),
+                    ..Default::default()
+                },
+                WishWorkflowNode {
+                    id: "frontend_dev".into(),
+                    name: "前端界面并行开发".into(),
+                    kind: "agent_step".into(),
+                    enabled: true,
+                    depends_on: vec!["roundtable".into()],
+                    granularity: "standard".into(),
+                    leader_authored_prompt: true,
+                    assignee_role: designer_key.clone(),
+                    participant_roles: vec![designer_key.clone()],
+                    instruction: "负责页面视觉、交互壳层与样式文件，与后端/核心逻辑并行开发".into(),
+                    permission_mode: "workspace-write".into(),
+                    ..Default::default()
+                },
+                WishWorkflowNode {
+                    id: "backend_dev".into(),
+                    name: "后端/核心引擎并行开发".into(),
+                    kind: "agent_step".into(),
+                    enabled: true,
+                    depends_on: vec!["roundtable".into()],
+                    granularity: "standard".into(),
+                    leader_authored_prompt: true,
+                    assignee_role: coder_key.clone(),
+                    participant_roles: vec![coder_key.clone()],
+                    instruction: "负责核心业务逻辑、状态机、数据层与接口实现，与前端并行落盘".into(),
+                    permission_mode: "workspace-write".into(),
+                    ..Default::default()
+                },
+                WishWorkflowNode {
+                    id: "integrate".into(),
+                    name: "前后端汇合联调".into(),
+                    kind: "agent_step".into(),
+                    enabled: true,
+                    depends_on: vec!["frontend_dev".into(), "backend_dev".into()],
+                    granularity: "fine".into(),
+                    leader_authored_prompt: true,
+                    assignee_role: designer_key,
+                    participant_roles: collab_pair,
+                    instruction: "对接前后端真实数据流、补齐异常状态并打磨交互手感".into(),
+                    permission_mode: "workspace-write".into(),
+                    ..Default::default()
+                },
+                WishWorkflowNode {
+                    id: "verify".into(),
+                    name: "质量检验与回环".into(),
+                    kind: "verify_gate".into(),
+                    enabled: true,
+                    depends_on: vec!["integrate".into()],
+                    granularity: "standard".into(),
+                    leader_authored_prompt: true,
+                    assignee_role: qa_key,
+                    permission_mode: "read-only".into(),
+                    run_static_checks: true,
+                    use_ai_judge: true,
+                    min_score: 85,
+                    fail_strategy: "by_owner".into(),
+                    fix_role: coder_key,
+                    goto_node_id: "integrate".into(),
+                    max_loops: loops,
+                    ..Default::default()
+                },
+            ]
+        }
         "fast" => vec![
             WishWorkflowNode {
                 id: "plan".into(),
                 name: "Leader 拆解派工".into(),
                 kind: "leader_plan".into(),
                 enabled: true,
+                depends_on: vec![],
+                granularity: "coarse".into(),
+                leader_authored_prompt: true,
                 assignee_role: leader_key.clone(),
                 participant_roles: vec![],
                 synthesizer_role: String::new(),
@@ -515,6 +636,9 @@ pub fn default_workflow_nodes(
                 name: "并行模块开发".into(),
                 kind: "parallel_dev".into(),
                 enabled: true,
+                depends_on: vec!["plan".into()],
+                granularity: "standard".into(),
+                leader_authored_prompt: true,
                 assignee_role: String::new(),
                 participant_roles: worker_or_all,
                 synthesizer_role: String::new(),
@@ -539,6 +663,9 @@ pub fn default_workflow_nodes(
                 name: "质量检验与回环".into(),
                 kind: "verify_gate".into(),
                 enabled: true,
+                depends_on: vec!["dev".into()],
+                granularity: "standard".into(),
+                leader_authored_prompt: true,
                 assignee_role: qa_key,
                 participant_roles: vec![],
                 synthesizer_role: String::new(),
@@ -1192,6 +1319,7 @@ pub fn iterate_wish(
     run.messages.push(WishMessage {
         id: format!("wm-{}", &uuid::Uuid::new_v4().to_string()[..8]),
         phase: "roundtable".into(),
+        node_id: String::new(),
         round: run.iteration,
         speaker_role: "发起人".into(),
         speaker_name: "迭代需求".into(),
@@ -1241,6 +1369,7 @@ pub fn add_boss_note(hub: &Arc<EngineHub>, wish_id: &str, note: &str) -> Result<
     run.messages.push(WishMessage {
         id: format!("wm-{}", &uuid::Uuid::new_v4().to_string()[..8]),
         phase: run.phase.clone(),
+        node_id: run.active_node_id.clone(),
         round: run.iteration,
         speaker_role: "发起人".into(),
         speaker_name: "实时指导".into(),
@@ -1412,6 +1541,7 @@ pub(crate) async fn invoke_roundtable_speaker(
     member: &WishTeamMember,
     team: &[WishTeamMember],
     phase: &str,
+    node_id: &str,
     round: usize,
     kind: &str,
     reply_to: &str,
@@ -1442,6 +1572,7 @@ pub(crate) async fn invoke_roundtable_speaker(
     let msg = WishMessage {
         id: msg_id.clone(),
         phase: phase.to_string(),
+        node_id: node_id.to_string(),
         round,
         speaker_role: member.role_title.clone(),
         speaker_name: speaker_label,
@@ -1463,85 +1594,128 @@ pub(crate) async fn invoke_roundtable_speaker(
         hub.emit(StreamEvent::WishUpdated { run: Box::new(g.clone()) });
     }
 
-    let req = RunRequest {
-        provider,
-        cwd,
-        prompt: prompt.to_string(),
-        system_prompt,
-        messages: vec![],
-        model,
-        effort,
-        permission_mode: if phase == "roundtable" {
-            "read-only".into()
-        } else {
-            perm
-        },
-        enable_plugins: member.enable_plugins,
-        session_id: String::new(),
-        temperature: None,
-        extra_env: HashMap::new(),
+    let eff_perm = if phase == "roundtable" {
+        "read-only".to_string()
+    } else {
+        perm
     };
 
-    let hub_e = Arc::clone(hub);
-    let live_e = Arc::clone(live);
-    let wid_e = wish_id.clone();
-    let mid_e = msg_id.clone();
-    let emit = Arc::new(move |d: RunDelta| match d {
-        RunDelta::Text(t) => {
-            if let Ok(mut g) = live_e.lock()
-                && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
-            {
-                m.content.push_str(&t);
-            }
-            hub_e.emit(StreamEvent::WishMessageDelta {
-                wish_id: wid_e.clone(),
-                message_id: mid_e.clone(),
-                channel: "text".into(),
-                delta: t,
-            });
+    let started_all = Instant::now();
+    let mut last_err = anyhow!("未知执行错误");
+    for attempt in 1..=2usize {
+        if *cancel_rx.borrow() {
+            last_err = anyhow!("任务已被用户取消");
+            break;
         }
-        RunDelta::ReplaceText(t) => {
-            if let Ok(mut g) = live_e.lock()
-                && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
+        if attempt > 1 {
+            // Reset partial content before clean retry
+            if let Ok(mut g) = live.lock()
+                && let Some(m) = g.messages.iter_mut().find(|x| x.id == msg_id)
             {
-                m.content = t.clone();
+                m.content.clear();
             }
-            hub_e.emit(StreamEvent::WishMessageDelta {
-                wish_id: wid_e.clone(),
-                message_id: mid_e.clone(),
-                channel: "replace_text".into(),
-                delta: t,
-            });
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
         }
-        RunDelta::Thinking(t) => {
-            if let Ok(mut g) = live_e.lock()
-                && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
-            {
-                m.thinking.push_str(&t);
-            }
-        }
-        _ => {}
-    });
 
-    let out = hub.runner.execute(req, cancel_rx, emit).await?;
+        let req = RunRequest {
+            provider: provider.clone(),
+            cwd: cwd.clone(),
+            prompt: prompt.to_string(),
+            system_prompt: system_prompt.clone(),
+            messages: vec![],
+            model: model.clone(),
+            effort: effort.clone(),
+            permission_mode: eff_perm.clone(),
+            enable_plugins: member.enable_plugins,
+            session_id: String::new(),
+            temperature: None,
+            extra_env: HashMap::new(),
+        };
+
+        let hub_e = Arc::clone(hub);
+        let live_e = Arc::clone(live);
+        let wid_e = wish_id.clone();
+        let mid_e = msg_id.clone();
+        let emit = Arc::new(move |d: RunDelta| match d {
+            RunDelta::Text(t) => {
+                if let Ok(mut g) = live_e.lock()
+                    && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
+                {
+                    m.content.push_str(&t);
+                }
+                hub_e.emit(StreamEvent::WishMessageDelta {
+                    wish_id: wid_e.clone(),
+                    message_id: mid_e.clone(),
+                    channel: "text".into(),
+                    delta: t,
+                });
+            }
+            RunDelta::ReplaceText(t) => {
+                if let Ok(mut g) = live_e.lock()
+                    && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
+                {
+                    m.content = t.clone();
+                }
+                hub_e.emit(StreamEvent::WishMessageDelta {
+                    wish_id: wid_e.clone(),
+                    message_id: mid_e.clone(),
+                    channel: "replace_text".into(),
+                    delta: t,
+                });
+            }
+            RunDelta::Thinking(t) => {
+                if let Ok(mut g) = live_e.lock()
+                    && let Some(m) = g.messages.iter_mut().find(|x| x.id == mid_e)
+                {
+                    m.thinking.push_str(&t);
+                }
+            }
+            _ => {}
+        });
+
+        match hub.runner.execute(req, cancel_rx.clone(), emit).await {
+            Ok(out) if !out.final_text.trim().is_empty() => {
+                let mut g = live.lock().unwrap();
+                g.total_input_tokens += out.input_tokens;
+                g.total_output_tokens += out.output_tokens;
+                if let Some(m) = g.messages.iter_mut().find(|x| x.id == msg_id) {
+                    m.content = out.final_text.clone();
+                    if !out.thinking.is_empty() {
+                        m.thinking = out.thinking.clone();
+                    }
+                    m.elapsed_ms = out.elapsed_ms;
+                }
+                g.updated_at = Utc::now();
+                let _ = hub.store.save_wish_run(&g);
+                hub.emit(StreamEvent::WishUpdated { run: Box::new(g.clone()) });
+                return Ok(out.final_text);
+            }
+            Ok(out) => {
+                last_err = anyhow!(
+                    "{} 返回空内容 (exit {})",
+                    provider.name,
+                    out.exit_code
+                );
+            }
+            Err(e) => {
+                last_err = e;
+            }
+        }
+    }
+
+    // Never leave the UI bubble frozen on "思考输出中...": surface exact error!
+    let err_str = last_err.to_string();
     {
         let mut g = live.lock().unwrap();
-        g.total_input_tokens += out.input_tokens;
-        g.total_output_tokens += out.output_tokens;
         if let Some(m) = g.messages.iter_mut().find(|x| x.id == msg_id) {
-            if !out.final_text.is_empty() {
-                m.content = out.final_text.clone();
-            }
-            if !out.thinking.is_empty() {
-                m.thinking = out.thinking.clone();
-            }
-            m.elapsed_ms = out.elapsed_ms;
+            m.content = format!("[执行失败] {}", err_str);
+            m.elapsed_ms = started_all.elapsed().as_millis() as u64;
         }
         g.updated_at = Utc::now();
         let _ = hub.store.save_wish_run(&g);
         hub.emit(StreamEvent::WishUpdated { run: Box::new(g.clone()) });
     }
-    Ok(out.final_text)
+    Err(last_err)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2255,6 +2429,7 @@ pub(crate) fn push_system_msg(
     g.messages.push(WishMessage {
         id: format!("wm-{}", &uuid::Uuid::new_v4().to_string()[..8]),
         phase: phase.to_string(),
+        node_id: String::new(),
         round,
         speaker_role: "调度器".into(),
         speaker_name: "Quorum".into(),
@@ -2335,7 +2510,17 @@ mod tests {
                 0
             };
             Box::pin(async move {
-                let text = if req.prompt.contains("请作为团队总控 Leader") {
+                let text = if req.prompt.contains("nodePrompts") {
+                    r#"```json
+{
+  "nodePrompts": {
+    "fe_branch": "FIXED_FE_PROMPT: 实现前端页面 index.html 与样式",
+    "be_branch": "FIXED_BE_PROMPT: 实现后端逻辑 js/server.js"
+  }
+}
+```"#
+                    .to_string()
+                } else if req.prompt.contains("请作为团队总控 Leader") {
                     r#"```json
 {
   "workflowName": "音乐软件定制协作流",
@@ -2419,6 +2604,10 @@ mod tests {
 }
 ```"#
                     .to_string()
+                } else if req.prompt.contains("FIXED_FE_PROMPT") {
+                    "```html:index.html\n<!doctype html><html><body><h1>VideoApp</h1><script src=\"js/server.js\"></script></body></html>\n```".to_string()
+                } else if req.prompt.contains("FIXED_BE_PROMPT") {
+                    "```js:js/server.js\nconsole.log('backend ready');\n```".to_string()
                 } else if req.prompt.contains("LEADER_PROMPT_AUDIO")
                     || req.prompt.contains("负责实现模块：**音频控制引擎")
                 {
@@ -2923,5 +3112,119 @@ mod tests {
             .messages
             .iter()
             .any(|m| m.speaker_role == "Astra · 主程" && m.reply_to == "@Neon1 · 视觉" && m.dispatched_prompt.contains("CUSTOM_LEADER_COLLAB_PROMPT")));
+    }
+
+    #[tokio::test]
+    async fn test_parallel_dag_flowchart_and_fixed_node_leader_prompts() {
+        let dir = tempdir().unwrap();
+        let store = Arc::new(Store::open_at(dir.path().join("store")).unwrap());
+        let runner = Arc::new(WishMockRunner {
+            qa_calls: AtomicUsize::new(0),
+            seen_calls: Mutex::new(vec![]),
+        });
+        let hub = EngineHub::new(store, runner);
+        let mut provs = builtin_providers();
+        for p in &mut provs {
+            if p.id == "agy" {
+                p.available = true;
+                p.usable = true;
+                p.resolved_path = "mock".into();
+            }
+        }
+        hub.set_providers_for_test(provs);
+
+        let team = preview_auto_team(&hub, &HashMap::new(), "standard");
+        let dag_nodes = vec![
+            WishWorkflowNode {
+                id: "rt_root".into(),
+                name: "需求与接口圆桌".into(),
+                kind: "roundtable".into(),
+                enabled: true,
+                depends_on: vec![],
+                granularity: "coarse".into(),
+                leader_authored_prompt: false,
+                participant_roles: vec!["pm".into(), "designer".into()],
+                synthesizer_role: "pm".into(),
+                consensus_mode: "single_pass".into(),
+                permission_mode: "read-only".into(),
+                ..Default::default()
+            },
+            WishWorkflowNode {
+                id: "fe_branch".into(),
+                name: "前端并行分支".into(),
+                kind: "agent_step".into(),
+                enabled: true,
+                depends_on: vec!["rt_root".into()],
+                granularity: "fine".into(),
+                leader_authored_prompt: true,
+                assignee_role: "designer".into(),
+                participant_roles: vec!["designer".into()],
+                permission_mode: "workspace-write".into(),
+                ..Default::default()
+            },
+            WishWorkflowNode {
+                id: "be_branch".into(),
+                name: "后端并行分支".into(),
+                kind: "agent_step".into(),
+                enabled: true,
+                depends_on: vec!["rt_root".into()],
+                granularity: "fine".into(),
+                leader_authored_prompt: true,
+                assignee_role: "coder".into(),
+                participant_roles: vec!["coder".into()],
+                permission_mode: "workspace-write".into(),
+                ..Default::default()
+            },
+            WishWorkflowNode {
+                id: "join_step".into(),
+                name: "前后端汇合联调".into(),
+                kind: "agent_step".into(),
+                enabled: true,
+                depends_on: vec!["fe_branch".into(), "be_branch".into()],
+                granularity: "standard".into(),
+                leader_authored_prompt: false,
+                assignee_role: "coder".into(),
+                participant_roles: vec!["designer".into(), "coder".into()],
+                permission_mode: "workspace-write".into(),
+                ..Default::default()
+            },
+        ];
+
+        let out_base = dir.path().join("apps_dag").to_string_lossy().to_string();
+        let (run, handle) = start_wish(
+            &hub,
+            StartWishInput {
+                wish_prompt: "制作一个视频网站".into(),
+                project_id: "p-dag".into(),
+                output_base_dir: out_base,
+                use_existing_dir: false,
+                use_worktree: false,
+                autopilot: true,
+                max_heal_rounds: 1,
+                workflow_mode: "user_defined".into(),
+                workflow_name: "前后端并行流程图".into(),
+                workflow_preset: String::new(),
+                workflow_nodes: dag_nodes,
+                team,
+                role_overrides: HashMap::new(),
+            },
+        )
+        .unwrap();
+        handle.await.unwrap();
+
+        let done = hub.store.load_wish_run(&run.id).unwrap();
+        assert_eq!(done.status, "completed");
+        // Verify Phase 0.5 Leader auto-wrote workerPrompt for BOTH fixed parallel branches!
+        let fe_node = done.workflow_nodes.iter().find(|n| n.id == "fe_branch").unwrap();
+        let be_node = done.workflow_nodes.iter().find(|n| n.id == "be_branch").unwrap();
+        assert!(fe_node.worker_prompt.contains("FIXED_FE_PROMPT"));
+        assert!(be_node.worker_prompt.contains("FIXED_BE_PROMPT"));
+        // Verify both parallel branches materialized their files AND tagged node_id on messages!
+        assert!(done.deliverable_files.iter().any(|f| f.path == "index.html"));
+        assert!(done.deliverable_files.iter().any(|f| f.path == "js/server.js"));
+        assert!(done.messages.iter().any(|m| m.node_id == "fe_branch"));
+        assert!(done.messages.iter().any(|m| m.node_id == "be_branch"));
+        assert!(done.messages.iter().any(|m| m.node_id == "join_step"));
+        assert!(done.node_runs.iter().all(|nr| nr.status == "passed"));
     }
 }

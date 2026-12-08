@@ -297,6 +297,8 @@ pub struct ProjectConfig {
     #[serde(default)]
     pub roundtable_participants: Vec<RoundtableParticipant>,
     #[serde(default)]
+    pub active_team_id: String,
+    #[serde(default)]
     pub wish_team: Vec<WishTeamMember>,
     /// "leader_auto" (Leader designs workflow dynamically) | "user_defined" (use saved/custom nodes)
     #[serde(default)]
@@ -774,6 +776,9 @@ pub struct PersistedState {
     /// User-saved free-form visual collaboration workflows (multiple named presets!).
     #[serde(default)]
     pub wish_workflows: Vec<SavedWishWorkflow>,
+    /// Standalone reusable Team rosters (Team 1, Team 2, etc.) selectable independently from workflows.
+    #[serde(default)]
+    pub saved_teams: Vec<SavedTeam>,
     #[serde(default)]
     pub board_columns: Vec<BoardColumn>,
     #[serde(default)]
@@ -795,6 +800,8 @@ pub struct BootstrapState {
     pub workflows: Vec<WorkflowTemplate>,
     #[serde(default)]
     pub wish_workflows: Vec<SavedWishWorkflow>,
+    #[serde(default)]
+    pub saved_teams: Vec<SavedTeam>,
     pub board_columns: Vec<BoardColumn>,
     pub board_cards: Vec<BoardCard>,
     pub prompt_snippets: Vec<PromptSnippet>,
@@ -807,6 +814,21 @@ pub struct BootstrapState {
 }
 
 // ─── Wish Studio (One-Sentence Autonomous Multi-Agent Software Company) ──────
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTeam {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub members: Vec<WishTeamMember>,
+    #[serde(default)]
+    pub builtin: bool,
+    #[serde(default)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -876,6 +898,9 @@ pub struct WishBlueprint {
 pub struct WishMessage {
     pub id: String,
     pub phase: String,
+    /// Flowchart node ID that produced this message (isolates parallel branches cleanly!).
+    #[serde(default)]
+    pub node_id: String,
     pub round: usize,
     pub speaker_role: String,
     pub speaker_name: String,
@@ -1036,6 +1061,15 @@ pub struct WishWorkflowNode {
     pub kind: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// Explicit upstream DAG node IDs. Multiple nodes sharing the same `depends_on` run in PARALLEL!
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    /// Free node granularity: "coarse" (宏观阶段) | "standard" (标准模块) | "fine" (细粒度原子任务)
+    #[serde(default)]
+    pub granularity: String,
+    /// When true on a fixed/custom workflow node, Leader writes a tailored `workerPrompt` for this node before execution.
+    #[serde(default = "default_true")]
+    pub leader_authored_prompt: bool,
     #[serde(default)]
     pub assignee_role: String,
     #[serde(default)]

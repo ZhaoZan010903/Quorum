@@ -206,6 +206,23 @@ class QuorumApi {
   Future<void> deleteWishWorkflow(String id) async =>
       await _req('DELETE', '/api/wish-workflows/${Uri.encodeComponent(id)}');
 
+  // Standalone Saved Teams (Team 1, Team 2, ...)
+  Future<List<SavedTeam>> listTeams() async {
+    final list = await _req('GET', '/api/teams') as List;
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(SavedTeam.fromJson)
+        .toList();
+  }
+
+  Future<SavedTeam> saveTeam(SavedTeam team) async {
+    final data = await _req('POST', '/api/teams', team.toJson());
+    return SavedTeam.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<void> deleteTeam(String id) async =>
+      await _req('DELETE', '/api/teams/${Uri.encodeComponent(id)}');
+
   Future<WishRun> startWish(Map<String, dynamic> payload) async {
     final data = await _req('POST', '/api/wishes', payload);
     return WishRun.fromJson(Map<String, dynamic>.from(data as Map));

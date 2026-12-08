@@ -122,6 +122,8 @@ pub fn build_router(state: Arc<AppServerState>) -> Router {
         .route("/api/wishes/workflow-preset", post(api_wish_workflow_preset))
         .route("/api/wish-workflows", get(api_list_wish_workflows).post(api_save_wish_workflow))
         .route("/api/wish-workflows/{id}", delete(api_delete_wish_workflow))
+        .route("/api/teams", get(api_list_teams).post(api_save_team))
+        .route("/api/teams/{id}", delete(api_delete_team))
         .route("/api/wishes/pick-dir", post(api_wish_pick_dir))
         .route("/api/wishes", post(api_start_wish))
         .route("/api/wishes/{id}", get(api_get_wish))
@@ -325,7 +327,16 @@ async fn api_bootstrap(
     State(state): State<Arc<AppServerState>>,
 ) -> Result<Json<BootstrapState>, (StatusCode, Json<Value>)> {
     check_auth(&state, &headers)?;
-    let persisted = state.hub.store.state_snapshot();
+    let mut persisted = state.hub.store.state_snapshot();
+    if persisted.saved_teams.is_empty() {
+        let seeded = wish::default_saved_teams(&state.hub);
+        let _ = state.hub.store.mutate_state(|st| {
+            if st.saved_teams.is_empty() {
+                st.saved_teams = seeded.clone();
+            }
+        });
+        persisted.saved_teams = seeded;
+    }
     let providers = state.hub.providers_snapshot();
     let active_proj = persisted
         .projects
@@ -354,6 +365,7 @@ async fn api_bootstrap(
         personas: persisted.personas,
         workflows: persisted.workflows,
         wish_workflows: persisted.wish_workflows,
+        saved_teams: persisted.saved_teams,
         board_columns: persisted.board_columns,
         board_cards: persisted.board_cards,
         prompt_snippets: persisted.prompt_snippets,
@@ -1689,6 +1701,75 @@ async fn api_delete_wish_workflow(
         .store
         .mutate_state(|st| {
             st.wish_workflows.retain(|w| w.id != id);
+        })
+        .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn api_list_teams(
+    headers: HeaderMap,
+    State(state): State<Arc<AppServerState>>,
+) -> Result<Json<Vec<SavedTeam>>, (StatusCode, Json<Value>)> {
+    check_auth(&state, &headers)?;
+    let mut teams = state.hub.store.state_snapshot().saved_teams;
+    if teams.is_empty() {
+        teams = wish::default_saved_teams(&state.hub);
+    }
+    Ok(Json(teams))
+}
+
+async fn api_save_team(
+    headers: HeaderMap,
+    State(state): State<Arc<AppServerState>>,
+    Json(mut team): Json<SavedTeam>,
+) -> Result<Json<SavedTeam>, (StatusCode, Json<Value>)> {
+    check_auth(&state, &headers)?;
+    if team.name.trim().is_empty() {
+        return Err(err_resp(StatusCode::BAD_REQUEST, "团队名称不能为空"));
+    }
+    if team.members.is_empty() {
+        return Err(err_resp(StatusCode::BAD_REQUEST, "团队至少需要 1 名成员"));
+    }
+    if team.id.trim().is_empty() {
+        team.id = format!("team-{}", &uuid::Uuid::new_v4().to_string()[..8]);
+    }
+    // Guarantee exactly 1 Leader inside every saved team
+    let leader_idx = team
+        .members
+        .iter()
+        .position(|m| m.is_leader)
+        .unwrap_or(0);
+    for (i, m) in team.members.iter_mut().enumerate() {
+        m.is_leader = i == leader_idx;
+    }
+    team.builtin = false;
+    team.updated_at = Some(Utc::now());
+    let saved = team.clone();
+    state
+        .hub
+        .store
+        .mutate_state(|st| {
+            if let Some(slot) = st.saved_teams.iter_mut().find(|t| t.id == saved.id) {
+                *slot = saved.clone();
+            } else {
+                st.saved_teams.push(saved.clone());
+            }
+        })
+        .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(saved))
+}
+
+async fn api_delete_team(
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+    State(state): State<Arc<AppServerState>>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    check_auth(&state, &headers)?;
+    state
+        .hub
+        .store
+        .mutate_state(|st| {
+            st.saved_teams.retain(|t| t.id != id);
         })
         .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(Json(json!({"ok": true})))
