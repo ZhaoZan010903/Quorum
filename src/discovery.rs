@@ -845,9 +845,28 @@ struct CmdProbeResult {
 }
 
 async fn run_quick_cmd_with_status(bin: &str, args: &[&str], timeout_ms: u64) -> CmdProbeResult {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .stdout(std::process::Stdio::piped())
+    let mut cmd = {
+        #[cfg(target_os = "windows")]
+        {
+            let lower = bin.to_ascii_lowercase();
+            if lower.ends_with(".cmd") || lower.ends_with(".bat") {
+                let mut c = Command::new("cmd.exe");
+                c.arg("/C").arg(bin).args(args);
+                c
+            } else {
+                let mut c = Command::new(bin);
+                c.args(args);
+                c
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut c = Command::new(bin);
+            c.args(args);
+            c
+        }
+    };
+    cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);

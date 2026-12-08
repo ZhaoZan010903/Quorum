@@ -690,10 +690,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('界面外观'), findsOneWidget);
 
-    // 7. 1-click Back to Workbench and verify Live Run Monitor with Leader auto-flow + workerPrompt + retry
+    // 7. 1-click Back to Workbench and verify Ant Design X Welcome/Prompts + Live Run Monitor
     await tester.tap(find.text('返回工作台'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkbenchScreen), findsOneWidget);
+    expect(find.text('灵感模板 · 点击一键填入需求'), findsOneWidget);
 
     store.wishes = [
       WishRun(
@@ -707,6 +708,12 @@ void main() {
         team: store.buildDraftTeam,
         workflowNodes: [
           WishWorkflowNode(
+            id: 'rt_auto',
+            name: '圆桌定案与契约',
+            kind: 'roundtable',
+            participantRoles: ['pm', 'coder'],
+          ),
+          WishWorkflowNode(
             id: 'plan_auto',
             name: 'Leader 拆解派工',
             kind: 'leader_plan',
@@ -715,10 +722,39 @@ void main() {
         ],
         nodeRuns: const [
           WishWorkflowNodeRun(
+            nodeId: 'rt_auto',
+            nodeName: '圆桌定案与契约',
+            kind: 'roundtable',
+            status: 'passed',
+            verdict: '🟢 全员亮绿灯（2/2）· Leader 已终局拍板',
+          ),
+          WishWorkflowNodeRun(
             nodeId: 'plan_auto',
             nodeName: 'Leader 拆解派工',
             kind: 'leader_plan',
             status: 'failed',
+          ),
+        ],
+        messages: [
+          WishMessage(
+            id: 'm-1',
+            phase: 'roundtable',
+            nodeId: 'rt_auto',
+            round: 2,
+            kind: 'critique',
+            roleTitle: '核心代码开发',
+            personaName: 'agy / gemini-4-neon',
+            content: '[GREEN] 亮绿灯同意方案，确认音频引擎接口边界。',
+          ),
+          WishMessage(
+            id: 'm-2',
+            phase: 'roundtable',
+            nodeId: 'rt_auto',
+            round: 3,
+            kind: 'consensus',
+            roleTitle: 'Leader · 架构师',
+            personaName: 'agy / gemini-4-neon',
+            content: '## 终局拍板总结\n1. 锁定目录结构\n2. 确认无冲突接口契约',
           ),
         ],
         modules: [
@@ -737,6 +773,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Leader 流程编排依据'), findsOneWidget);
     expect(find.text('从断点重试'), findsOneWidget);
+    expect(find.text('圆桌绿灯表决台'), findsOneWidget);
+    expect(find.text('✦ Leader 终局总结与工程契约'), findsOneWidget);
+    expect(find.text('🟢 亮绿灯 · 同意定案'), findsOneWidget);
+
+    // Switch to Ant Design X ThoughtChain tab and click Leader Plan node
+    await tester.tap(find.textContaining('思维链'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuorumThoughtChain), findsOneWidget);
+    await tester.tap(find.textContaining('02 · Leader 拆解派工'));
+    await tester.pumpAndSettle();
     expect(find.text('Leader 编写的 Worker 专属提示词'), findsOneWidget);
     expect(find.text('编辑提示词'), findsOneWidget);
 

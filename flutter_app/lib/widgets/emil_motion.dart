@@ -1878,6 +1878,356 @@ class _QuorumThinkingIndicatorState extends State<QuorumThinkingIndicator>
   }
 }
 
+/// Ant Design X Role Avatar: crisp circular role identity badge with optional green-light indicator.
+class QuorumRoleAvatar extends StatelessWidget {
+  const QuorumRoleAvatar({
+    super.key,
+    required this.roleTitle,
+    this.isLeader = false,
+    this.size = 30,
+    this.statusColor,
+  });
+
+  final String roleTitle;
+  final bool isLeader;
+  final double size;
+  final Color? statusColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.qc;
+    final lower = roleTitle.toLowerCase();
+    final Color fg;
+    final Color bg;
+    final IconData icon;
+
+    if (isLeader || lower.contains('leader') || lower.contains('总控') || lower.contains('架构')) {
+      fg = c.accent;
+      bg = c.accentSoft;
+      icon = Icons.auto_awesome_rounded;
+    } else if (lower.contains('界面') || lower.contains('前端') || lower.contains('视觉') || lower.contains('ui')) {
+      fg = c.brandTeal;
+      bg = c.brandTealSoft;
+      icon = Icons.palette_outlined;
+    } else if (lower.contains('测试') || lower.contains('验收') || lower.contains('qa') || lower.contains('审')) {
+      fg = c.warning;
+      bg = c.warningSoft;
+      icon = Icons.verified_outlined;
+    } else {
+      fg = c.purple;
+      bg = c.purpleSoft;
+      icon = Icons.code_rounded;
+    }
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: Border.all(color: fg.withValues(alpha: 0.28)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: size * 0.52, color: fg),
+          ),
+          if (statusColor != null)
+            Positioned(
+              right: -1,
+              bottom: -1,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.bgSurface, width: 1.6),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Non-blocking single-controller entrance animation adhering to Emil's choreography rules:
+/// uses GPU Transform + Opacity only, zero Timers, and collapses instantly under reduced motion.
+class QuorumEntrance extends StatefulWidget {
+  const QuorumEntrance({
+    super.key,
+    required this.child,
+    this.delayMs = 0,
+    this.offsetY = 8.0,
+  });
+
+  final Widget child;
+  final int delayMs;
+  final double offsetY;
+
+  @override
+  State<QuorumEntrance> createState() => _QuorumEntranceState();
+}
+
+class _QuorumEntranceState extends State<QuorumEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _opacity;
+  late final Animation<double> _dy;
+
+  @override
+  void initState() {
+    super.initState();
+    final totalMs = widget.delayMs + QuorumMotion.medium.inMilliseconds;
+    final startFrac = totalMs > 0 ? (widget.delayMs / totalMs).clamp(0.0, 0.8) : 0.0;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: totalMs),
+    );
+    final curve = CurvedAnimation(
+      parent: _ctrl,
+      curve: Interval(startFrac, 1.0, curve: QuorumMotion.easeOut),
+    );
+    _opacity = Tween<double>(begin: 0.0, end: 1.0).animate(curve);
+    _dy = Tween<double>(begin: widget.offsetY, end: 0.0).animate(curve);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _ctrl.value = 1.0;
+    } else if (_ctrl.status == AnimationStatus.dismissed) {
+      _ctrl.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) => Opacity(
+        opacity: _opacity.value,
+        child: Transform.translate(
+          offset: Offset(0, _dy.value),
+          child: child,
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}
+
+/// Ant Design X ThoughtChain Step Item descriptor.
+class QuorumThoughtStep {
+  const QuorumThoughtStep({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.status, // pending | running | passed | waiting_gate | looping | failed | skipped
+    this.elapsedText = '',
+    this.badge = '',
+    this.selected = false,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String status;
+  final String elapsedText;
+  final String badge;
+  final bool selected;
+}
+
+/// Ant Design X ThoughtChain vertical reasoning & workflow timeline.
+class QuorumThoughtChain extends StatelessWidget {
+  const QuorumThoughtChain({
+    super.key,
+    required this.steps,
+    required this.onSelect,
+  });
+
+  final List<QuorumThoughtStep> steps;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.qc;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int i = 0; i < steps.length; i++)
+          _buildStep(context, c, steps[i], isLast: i == steps.length - 1),
+      ],
+    );
+  }
+
+  Widget _buildStep(
+    BuildContext context,
+    QuorumColors c,
+    QuorumThoughtStep step, {
+    required bool isLast,
+  }) {
+    final isRunning = step.status == 'running';
+    final isPassed = step.status == 'passed';
+    final isFailed = step.status == 'failed';
+    final isWaiting = step.status == 'waiting_gate' || step.status == 'looping';
+
+    final Color nodeColor = isPassed
+        ? c.success
+        : isRunning
+            ? c.accent
+            : isFailed
+                ? c.danger
+                : isWaiting
+                    ? c.warning
+                    : c.textMuted;
+
+    final IconData nodeIcon = isPassed
+        ? Icons.check_rounded
+        : isRunning
+            ? Icons.autorenew_rounded
+            : isFailed
+                ? Icons.close_rounded
+                : isWaiting
+                    ? Icons.pause_rounded
+                    : Icons.circle_outlined;
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 28,
+            child: Column(
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  margin: const EdgeInsets.only(top: 10),
+                  decoration: BoxDecoration(
+                    color: nodeColor.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: nodeColor.withValues(alpha: isRunning ? 0.9 : 0.45),
+                      width: isRunning ? 1.5 : 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: isRunning
+                      ? QuorumStatusDot(color: nodeColor, pulse: true, size: 7)
+                      : Icon(nodeIcon, size: 12.5, color: nodeColor),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: isPassed
+                          ? c.success.withValues(alpha: 0.45)
+                          : c.borderStrong,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+              child: QuorumPressable(
+                onTap: () => onSelect(step.id),
+                scaleDown: 0.992,
+                child: AnimatedContainer(
+                  duration: QuorumMotion.fast,
+                  padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
+                  decoration: BoxDecoration(
+                    color: c.bgSurface,
+                    borderRadius: BorderRadius.circular(QuorumRadius.md),
+                    border: Border.all(
+                      color: step.selected
+                          ? c.accent
+                          : (isRunning
+                              ? c.accent.withValues(alpha: 0.45)
+                              : c.border),
+                      width: step.selected ? 1.4 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              step.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (step.badge.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            QuorumPill(
+                              label: step.badge,
+                              bg: nodeColor.withValues(alpha: 0.12),
+                              fg: nodeColor,
+                            ),
+                          ],
+                          if (step.elapsedText.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              step.elapsedText,
+                              style: kMonoStyle.copyWith(
+                                fontSize: 10.6,
+                                color: c.textMuted,
+                                fontFeatures: kTabularNums,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (step.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          step.subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.8,
+                            height: 1.45,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 Color parseHexColor(String hex, Color fallback) {
   final clean = hex.replaceAll('#', '').trim();
   if (clean.length == 6) {

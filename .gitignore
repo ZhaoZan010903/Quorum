@@ -5,13 +5,10 @@
 # Keep local machine-specific Cargo linker overrides out of git
 /.cargo/config.toml
 
-# Embedded Flutter web bundle (keep index.html placeholder so `cargo check/test` works right after clone)
-/embedded_web/*
-!/embedded_web/index.html
-
-# Flutter build & IDE artifacts
+# Flutter build, ephemeral Windows runner cache & IDE artifacts
 /flutter_app/.dart_tool/
 /flutter_app/build/
+/flutter_app/windows/flutter/ephemeral/
 /flutter_app/.idea/
 /flutter_app/*.iml
 /flutter_app/.flutter-plugins*

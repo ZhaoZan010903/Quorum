@@ -26,18 +26,31 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   final TextEditingController _promptCtrl = TextEditingController();
   final TextEditingController _followCtrl = TextEditingController();
   final TextEditingController _gateNoteCtrl = TextEditingController();
+  final FocusNode _promptFocus = FocusNode();
+  bool _promptFocused = false;
   String _lastDraft = '';
-  int _runViewTab = 0; // 0=节点详情, 1=全过程记录, 2=交付文件
+  int _runViewTab = 0; // 0=节点详情, 1=思维链, 2=全过程记录, 3=交付文件
   String _selectedRunNodeId = '';
   String _selectedFilePath = '';
   String _selectedFileContent = '';
   bool _loadingFile = false;
 
   @override
+  void initState() {
+    super.initState();
+    _promptFocus.addListener(() {
+      if (mounted && _promptFocused != _promptFocus.hasFocus) {
+        setState(() => _promptFocused = _promptFocus.hasFocus);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _promptCtrl.dispose();
     _followCtrl.dispose();
     _gateNoteCtrl.dispose();
+    _promptFocus.dispose();
     super.dispose();
   }
 
@@ -138,40 +151,103 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 minHeight: (box.maxHeight - 56).clamp(0.0, double.infinity)),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 740),
+                constraints: const BoxConstraints(maxWidth: 820),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Quiet Header
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 10,
-                      runSpacing: 6,
-                      children: [
-                        Text(
-                          '描述你想构建的软件',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.4,
-                            color: c.textPrimary,
+                    // ── Ant Design X Welcome Hero (Awaken Phase) ──
+                    QuorumEntrance(
+                      offsetY: 10,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(QuorumRadius.lg),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              c.accent.withValues(alpha: 0.08),
+                              c.brandTeal.withValues(alpha: 0.06),
+                              c.bgSurface,
+                            ],
                           ),
+                          border: Border.all(
+                              color: c.accent.withValues(alpha: 0.16)),
                         ),
-                        if (proj != null)
-                          QuorumPill(
-                            label: proj.name,
-                            icon: Icons.folder_outlined,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isLeaderAuto
-                          ? '一句话说出目标，Leader 将按团队成员能力自动编排流程、组织圆桌、手写提示词并闭环测试交付。'
-                          : '输入一句话需求，Leader 将按你选定的工作流节点调度成员、手写提示词并闭环验收交付。',
-                      style: TextStyle(fontSize: 12.8, color: c.textSecondary),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: c.bgSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: c.border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: c.accent.withValues(alpha: 0.12),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const QuorumLogoMark(size: 30),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        '描述你想构建的软件',
+                                        style: TextStyle(
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.4,
+                                          color: c.textPrimary,
+                                        ),
+                                      ),
+                                      if (proj != null)
+                                        QuorumPill(
+                                          label: proj.name,
+                                          icon: Icons.folder_outlined,
+                                        ),
+                                      QuorumPill(
+                                        label:
+                                            '${s.buildDraftTeam.length} 位 AI 成员就绪',
+                                        dotColor: c.success,
+                                        bg: c.successSoft,
+                                        fg: c.success,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    isLeaderAuto
+                                        ? '多角色并发圆桌讨论 → 亮绿灯达成共识 → Leader 终局拍板锁定接口契约 → 前后端并行开发与自动质检交付。'
+                                        : '按你编排的 DAG 流程图执行：支持前后端同步并行、多轮绿灯共识、Leader 自动补写提示词与自动验收回环。',
+                                    style: TextStyle(
+                                      fontSize: 12.6,
+                                      height: 1.48,
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
 
                     if (s.usableProviders.isEmpty) ...[
@@ -213,267 +289,67 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 16),
-
-                    // Clean Elevated One-Sentence Composer
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: c.bgSurface,
-                        borderRadius: BorderRadius.circular(QuorumRadius.lg),
-                        border: Border.all(color: c.borderStrong),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.045),
-                            blurRadius: 18,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CallbackShortcuts(
-                            bindings: {
-                              const SingleActivator(LogicalKeyboardKey.enter,
-                                  control: true): doLaunch,
-                            },
-                            child: TextField(
-                              controller: _promptCtrl,
-                              minLines: 4,
-                              maxLines: 8,
-                              onChanged: (v) {
-                                s.buildPromptDraft = v;
-                                _lastDraft = v;
-                              },
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.55,
-                                  color: c.textPrimary),
-                              decoration: InputDecoration.collapsed(
-                                hintText:
-                                    '例如：做一个支持本地音频播放、实时频谱可视化、歌单管理与快捷键控制的桌面风格音乐播放器...',
-                                hintStyle: TextStyle(
-                                    fontSize: 13.2, color: c.textMuted),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Divider(height: 1, color: c.border),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              Wrap(
-                                spacing: 7,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  QuorumSelect<String>(
-                                    value: s.buildTargetMode,
-                                    prefixLabel: '交付',
-                                    popoverWidth: 230,
-                                    options: const [
-                                      QuorumSelectOption(
-                                        value: 'new_dir',
-                                        label: '新建独立目录',
-                                        subtitle: '在当前项目下创建独立子目录',
-                                      ),
-                                      QuorumSelectOption(
-                                        value: 'worktree',
-                                        label: 'Git Worktree',
-                                        subtitle: '隔离分支开发，不污染主分支',
-                                      ),
-                                      QuorumSelectOption(
-                                        value: 'current_dir',
-                                        label: '当前目录',
-                                        subtitle: '直接就地修改当前仓库',
-                                      ),
-                                    ],
-                                    onChanged: (v) {
-                                      s.buildTargetMode = v;
-                                      s.touch();
-                                    },
-                                  ),
-                                  if (s.savedTeams.isNotEmpty)
-                                    QuorumSelect<String>(
-                                      value: s.savedTeams
-                                              .any((t) => t.id == s.activeTeamId)
-                                          ? s.activeTeamId
-                                          : s.savedTeams.first.id,
-                                      prefixLabel: '团队',
-                                      popoverWidth: 260,
-                                      options: [
-                                        for (final t in s.savedTeams)
-                                          QuorumSelectOption(
-                                            value: t.id,
-                                            label: t.name,
-                                            subtitle: t.description.isNotEmpty
-                                                ? t.description
-                                                : (t.leader != null
-                                                    ? 'Leader: ${t.leader!.roleTitle}'
-                                                    : '${t.members.length} 名成员'),
-                                            badge: '${t.members.length}人',
-                                            dotColor: c.brandTeal,
-                                            group: '独立团队库',
-                                          ),
-                                      ],
-                                      onChanged: (tid) {
-                                        final match = s.savedTeams
-                                            .where((x) => x.id == tid)
-                                            .firstOrNull;
-                                        if (match != null) {
-                                          s.selectSavedTeam(match);
-                                        }
-                                      },
-                                    ),
-                                  QuorumSelect<String>(
-                                    value: activeFlowKey,
-                                    prefixLabel: '流程',
-                                    popoverWidth: 280,
-                                    options: flowOptions,
-                                    onChanged: (v) {
-                                      if (v == '__leader_auto__') {
-                                        s.setBuildWorkflowMode('leader_auto');
-                                      } else if (v.startsWith('saved:')) {
-                                        final id = v.substring(6);
-                                        final match = s.savedWishWorkflows
-                                            .where((x) => x.id == id)
-                                            .firstOrNull;
-                                        if (match != null) {
-                                          s.selectSavedWorkflow(match);
-                                        }
-                                      } else if (v.startsWith('preset:')) {
-                                        s.loadWorkflowPreset(v.substring(7));
-                                      }
-                                    },
-                                  ),
-                                  Tooltip(
-                                    message: s.buildAutopilot
-                                        ? '全自动执行：自己派活、自己定目标、自己开发测试，只交付最终成果'
-                                        : '圆桌定案或派工完成后暂停，先给你审阅再继续开发',
-                                    child: QuorumPressable(
-                                      onTap: () {
-                                        s.buildAutopilot = !s.buildAutopilot;
-                                        s.scheduleSaveProjectConfig();
-                                        s.touch();
-                                      },
-                                      child: Container(
-                                        height: 29,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 9),
-                                        decoration: BoxDecoration(
-                                          color: s.buildAutopilot
-                                              ? c.brandTealSoft
-                                              : c.bgApp,
-                                          borderRadius: BorderRadius.circular(
-                                              QuorumRadius.sm),
-                                          border: Border.all(
-                                            color: s.buildAutopilot
-                                                ? c.brandTeal
-                                                    .withValues(alpha: 0.35)
-                                                : c.border,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              s.buildAutopilot
-                                                  ? Icons.bolt_rounded
-                                                  : Icons.visibility_outlined,
-                                              size: 13.5,
-                                              color: s.buildAutopilot
-                                                  ? c.brandTeal
-                                                  : c.textSecondary,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              s.buildAutopilot
-                                                  ? '全自动只交成果'
-                                                  : '关键节点给我看',
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w500,
-                                                color: s.buildAutopilot
-                                                    ? c.brandTeal
-                                                    : c.textPrimary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text('Ctrl + Enter',
-                                      style: kMonoStyle.copyWith(
-                                          fontSize: 11, color: c.textMuted)),
-                                  const SizedBox(width: 10),
-                                  QuorumButton(
-                                    label: '开始构建',
-                                    icon: Icons.play_arrow_rounded,
-                                    style: QuorumButtonStyle.primary,
-                                    onTap: doLaunch,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
                     const SizedBox(height: 14),
 
-                    // Quiet Read-Only Active Pipeline Summary (1-click jump to Settings!)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
-                      decoration: BoxDecoration(
-                        color: c.bgSurface,
-                        borderRadius: BorderRadius.circular(QuorumRadius.md),
-                        border: Border.all(color: c.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 10,
-                            runSpacing: 6,
-                            children: [
+                    // ── Ant Design X Sender (Express Phase: Header / Body / Footer Slots) ──
+                    QuorumEntrance(
+                      delayMs: 45,
+                      offsetY: 8,
+                      child: AnimatedContainer(
+                        duration: QuorumMotion.fast,
+                        curve: QuorumMotion.easeOut,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                        decoration: BoxDecoration(
+                          color: c.bgSurface,
+                          borderRadius: BorderRadius.circular(QuorumRadius.lg),
+                          border: Border.all(
+                            color: _promptFocused ? c.accent : c.borderStrong,
+                            width: _promptFocused ? 1.5 : 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (_promptFocused ? c.accent : Colors.black)
+                                  .withValues(
+                                      alpha: _promptFocused ? 0.11 : 0.045),
+                              blurRadius: _promptFocused ? 22 : 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Sender Header Slot: Active Team Avatars + 1-click Studio Shortcuts
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
                                 Wrap(
                                   spacing: 6,
-                                  runSpacing: 5,
+                                  runSpacing: 4,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Icon(
-                                        isLeaderAuto
-                                            ? Icons.auto_awesome_outlined
-                                            : Icons.account_tree_outlined,
-                                        size: 14,
-                                        color: c.brandTeal),
-                                    Text(
-                                        isLeaderAuto
-                                            ? 'Leader 自主规划'
-                                            : '当前流程 · ${s.activeWorkflowDisplayName}',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: c.textPrimary)),
+                                    for (final m in s.buildDraftTeam.take(5))
+                                      Tooltip(
+                                        message:
+                                            '${m.roleTitle} (${m.providerId}${m.model.isNotEmpty ? ' / ${m.model}' : ''})',
+                                        child: QuorumRoleAvatar(
+                                          roleTitle: m.roleTitle,
+                                          isLeader: m.isLeader,
+                                          size: 24,
+                                        ),
+                                      ),
                                     if (leader != null)
-                                      QuorumPill(
-                                          label:
-                                              'Leader: ${leader.roleTitle} · $workerCount 成员'),
+                                      Text(
+                                        '${leader.roleTitle} 领衔 · $workerCount 成员',
+                                        style: TextStyle(
+                                          fontSize: 11.6,
+                                          fontWeight: FontWeight.w500,
+                                          color: c.textSecondary,
+                                        ),
+                                      ),
                                   ],
                                 ),
                                 Wrap(
@@ -481,7 +357,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                   children: [
                                     QuorumButton(
                                       label: isLeaderAuto ? '自建工作流' : '编排工作流',
-                                      icon: Icons.tune_rounded,
+                                      icon: Icons.account_tree_outlined,
                                       compact: true,
                                       style: QuorumButtonStyle.ghost,
                                       onTap: s.openWorkflow,
@@ -497,6 +373,411 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 10),
+                            Divider(height: 1, color: c.border),
+                            const SizedBox(height: 10),
+                            CallbackShortcuts(
+                              bindings: {
+                                const SingleActivator(LogicalKeyboardKey.enter,
+                                    control: true): doLaunch,
+                              },
+                              child: TextField(
+                                controller: _promptCtrl,
+                                focusNode: _promptFocus,
+                                minLines: 4,
+                                maxLines: 8,
+                                onChanged: (v) {
+                                  s.buildPromptDraft = v;
+                                  _lastDraft = v;
+                                },
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    height: 1.58,
+                                    color: c.textPrimary),
+                                decoration: InputDecoration.collapsed(
+                                  hintText:
+                                      '描述你想打造的软件目标，例如：做一个支持本地音频播放、实时频谱可视化、歌单管理与快捷键控制的桌面风格音乐播放器...',
+                                  hintStyle: TextStyle(
+                                      fontSize: 13.2, color: c.textMuted),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Divider(height: 1, color: c.border),
+                            const SizedBox(height: 10),
+                            // Sender Footer Slot: Mode / Team / Flow Controls + Primary Launch
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                Wrap(
+                                  spacing: 7,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    QuorumSelect<String>(
+                                      value: s.buildTargetMode,
+                                      prefixLabel: '交付',
+                                      popoverWidth: 230,
+                                      options: const [
+                                        QuorumSelectOption(
+                                          value: 'new_dir',
+                                          label: '新建独立目录',
+                                          subtitle: '在当前项目下创建独立子目录',
+                                        ),
+                                        QuorumSelectOption(
+                                          value: 'worktree',
+                                          label: 'Git Worktree',
+                                          subtitle: '隔离分支开发，不污染主分支',
+                                        ),
+                                        QuorumSelectOption(
+                                          value: 'current_dir',
+                                          label: '当前目录',
+                                          subtitle: '直接就地修改当前仓库',
+                                        ),
+                                      ],
+                                      onChanged: (v) {
+                                        s.buildTargetMode = v;
+                                        s.touch();
+                                      },
+                                    ),
+                                    if (s.savedTeams.isNotEmpty)
+                                      QuorumSelect<String>(
+                                        value: s.savedTeams.any(
+                                                (t) => t.id == s.activeTeamId)
+                                            ? s.activeTeamId
+                                            : s.savedTeams.first.id,
+                                        prefixLabel: '团队',
+                                        popoverWidth: 260,
+                                        options: [
+                                          for (final t in s.savedTeams)
+                                            QuorumSelectOption(
+                                              value: t.id,
+                                              label: t.name,
+                                              subtitle: t.description.isNotEmpty
+                                                  ? t.description
+                                                  : (t.leader != null
+                                                      ? 'Leader: ${t.leader!.roleTitle}'
+                                                      : '${t.members.length} 名成员'),
+                                              badge: '${t.members.length}人',
+                                              dotColor: c.brandTeal,
+                                              group: '独立团队库',
+                                            ),
+                                        ],
+                                        onChanged: (tid) {
+                                          final match = s.savedTeams
+                                              .where((x) => x.id == tid)
+                                              .firstOrNull;
+                                          if (match != null) {
+                                            s.selectSavedTeam(match);
+                                          }
+                                        },
+                                      ),
+                                    QuorumSelect<String>(
+                                      value: activeFlowKey,
+                                      prefixLabel: '流程',
+                                      popoverWidth: 280,
+                                      options: flowOptions,
+                                      onChanged: (v) {
+                                        if (v == '__leader_auto__') {
+                                          s.setBuildWorkflowMode('leader_auto');
+                                        } else if (v.startsWith('saved:')) {
+                                          final id = v.substring(6);
+                                          final match = s.savedWishWorkflows
+                                              .where((x) => x.id == id)
+                                              .firstOrNull;
+                                          if (match != null) {
+                                            s.selectSavedWorkflow(match);
+                                          }
+                                        } else if (v.startsWith('preset:')) {
+                                          s.loadWorkflowPreset(v.substring(7));
+                                        }
+                                      },
+                                    ),
+                                    Tooltip(
+                                      message: s.buildAutopilot
+                                          ? '全自动执行：自己派活、自己定目标、自己开发测试，只交付最终成果'
+                                          : '圆桌定案或派工完成后暂停，先给你审阅再继续开发',
+                                      child: QuorumPressable(
+                                        onTap: () {
+                                          s.buildAutopilot = !s.buildAutopilot;
+                                          s.scheduleSaveProjectConfig();
+                                          s.touch();
+                                        },
+                                        child: Container(
+                                          height: 29,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 9),
+                                          decoration: BoxDecoration(
+                                            color: s.buildAutopilot
+                                                ? c.brandTealSoft
+                                                : c.bgApp,
+                                            borderRadius: BorderRadius.circular(
+                                                QuorumRadius.sm),
+                                            border: Border.all(
+                                              color: s.buildAutopilot
+                                                  ? c.brandTeal
+                                                      .withValues(alpha: 0.35)
+                                                  : c.border,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                s.buildAutopilot
+                                                    ? Icons.bolt_rounded
+                                                    : Icons.visibility_outlined,
+                                                size: 13.5,
+                                                color: s.buildAutopilot
+                                                    ? c.brandTeal
+                                                    : c.textSecondary,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                s.buildAutopilot
+                                                    ? '全自动只交成果'
+                                                    : '关键节点给我看',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: s.buildAutopilot
+                                                      ? c.brandTeal
+                                                      : c.textPrimary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text('Ctrl+Enter',
+                                        style: kMonoStyle.copyWith(
+                                            fontSize: 10.8,
+                                            color: c.textMuted)),
+                                    const SizedBox(width: 8),
+                                    QuorumButton(
+                                      label: '开始构建',
+                                      icon: Icons.arrow_upward_rounded,
+                                      style: QuorumButtonStyle.primary,
+                                      onTap: doLaunch,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // ── Ant Design X Prompts Starter Cards (1-click Inspiration) ──
+                    QuorumEntrance(
+                      delayMs: 85,
+                      offsetY: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '灵感模板 · 点击一键填入需求',
+                            style: TextStyle(
+                              fontSize: 11.6,
+                              fontWeight: FontWeight.w600,
+                              color: c.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          LayoutBuilder(
+                            builder: (ctx, box) {
+                              final cols = box.maxWidth >= 620 ? 2 : 1;
+                              final cardW =
+                                  (box.maxWidth - (cols - 1) * 10) / cols;
+                              final starters = <(
+                                IconData,
+                                Color,
+                                String,
+                                String,
+                                String,
+                              )>[
+                                (
+                                  Icons.graphic_eq_rounded,
+                                  c.brandTeal,
+                                  '桌面级音频工作台',
+                                  '本地播控 · 实时频谱 · 歌单与快捷键',
+                                  '制作一款高颜值桌面风格音乐播放器，支持拖拽加载本地音频、Web Audio 实时频谱可视化、歌单切换、进度拖拽与键盘快捷键控制。',
+                                ),
+                                (
+                                  Icons.movie_filter_outlined,
+                                  c.accent,
+                                  '胶片感视听放映室',
+                                  '帧精确播放 · 片段标记 · 暗房质感',
+                                  '制作一款胶片放映室风格的视频网站，支持本地视频播放、悬停时间轴预览、章节打点、倍速控制与快捷键观影体验。',
+                                ),
+                                (
+                                  Icons.menu_book_rounded,
+                                  c.purple,
+                                  '双向链接 Markdown 知识库',
+                                  '即时渲染 · 目录大纲 · 本地持久化',
+                                  '制作一款轻量级 Markdown 知识库应用，支持双栏实时编辑预览、标签筛选、全文即时搜索、[[双向链接]] 跳转与本地存储导入导出。',
+                                ),
+                                (
+                                  Icons.dashboard_customize_outlined,
+                                  c.warning,
+                                  '研发协同看板与燃尽图',
+                                  '多泳道拖拽 · 优先级筛选 · 数据统计',
+                                  '制作一款现代研发团队任务看板应用，支持自定义列拖拽排序、任务卡片标签与截止日期、筛选搜索与实时完成度可视化统计。',
+                                ),
+                              ];
+                              return Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  for (final item in starters)
+                                    SizedBox(
+                                      width: cardW,
+                                      child: QuorumPressable(
+                                        onTap: () {
+                                          _promptCtrl.text = item.$5;
+                                          s.buildPromptDraft = item.$5;
+                                          _lastDraft = item.$5;
+                                          _promptFocus.requestFocus();
+                                          s.touch();
+                                        },
+                                        scaleDown: 0.985,
+                                        child: Container(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              13, 11, 13, 11),
+                                          decoration: BoxDecoration(
+                                            color: c.bgSurface,
+                                            borderRadius: BorderRadius.circular(
+                                                QuorumRadius.md),
+                                            border: Border.all(color: c.border),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Container(
+                                                width: 32,
+                                                height: 32,
+                                                decoration: BoxDecoration(
+                                                  color: item.$2
+                                                      .withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: Icon(item.$1,
+                                                    size: 17, color: item.$2),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      item.$3,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 12.6,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: c.textPrimary,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      item.$4,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11.2,
+                                                        color: c.textSecondary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Icon(Icons.north_east_rounded,
+                                                  size: 14, color: c.textMuted),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // Compact Active Pipeline Preview Strip
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                      decoration: BoxDecoration(
+                        color: c.bgSurface,
+                        borderRadius: BorderRadius.circular(QuorumRadius.md),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            runSpacing: 6,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 5,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Icon(
+                                      isLeaderAuto
+                                          ? Icons.auto_awesome_outlined
+                                          : Icons.account_tree_outlined,
+                                      size: 14,
+                                      color: c.accent),
+                                  Text(
+                                      isLeaderAuto
+                                          ? 'Leader 自主规划'
+                                          : '当前流程 · ${s.activeWorkflowDisplayName}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.textPrimary)),
+                                  if (leader != null)
+                                    QuorumPill(
+                                        label:
+                                            'Leader: ${leader.roleTitle} · $workerCount 成员'),
+                                ],
+                              ),
+                              QuorumPill(
+                                label: isLeaderAuto
+                                    ? '并发圆桌 → 绿灯共识 → 契约派工 → 并行落盘'
+                                    : '${enabledNodes.length} 个已启用节点',
+                                bg: c.bgSubtle,
+                                fg: c.textSecondary,
+                              ),
+                            ],
+                          ),
                             if (isLeaderAuto) ...[
                               const SizedBox(height: 8),
                               Text(
@@ -834,8 +1115,9 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 compact: true,
                 items: [
                   const (value: 0, label: '节点详情'),
-                  (value: 1, label: '全过程记录 (${run.messages.length})'),
-                  (value: 2, label: '交付文件 (${run.deliverableFiles.length})'),
+                  (value: 1, label: '思维链 (${run.workflowNodes.length})'),
+                  (value: 2, label: '全过程记录 (${run.messages.length})'),
+                  (value: 3, label: '交付文件 (${run.deliverableFiles.length})'),
                 ],
                 onChanged: (v) => setState(() => _runViewTab = v),
               ),
@@ -854,7 +1136,8 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         Expanded(
           child: switch (_runViewTab) {
             0 => _buildNodeDetailPane(context, c, s, run),
-            1 => _buildTimelinePane(context, c, run.messages, run.status),
+            1 => _buildThoughtChainPane(c, run),
+            2 => _buildTimelinePane(context, c, run.messages, run.status),
             _ => _buildDeliverablesPane(context, c, s, run),
           },
         ),
@@ -966,7 +1249,14 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (node.kind == 'roundtable') ...[
-                _sectionHeading(c, '${node.name} · 多 AI 圆桌讨论与技术/原型定案'),
+                _sectionHeading(c, '${node.name} · 多轮圆桌讨论、亮绿灯共识与 Leader 拍板'),
+                const SizedBox(height: 8),
+                _buildRoundtableGreenLightBoard(
+                  c,
+                  run,
+                  node,
+                  _messagesForNode(run.messages, node, 'roundtable'),
+                ),
                 if (node.assignReason.isNotEmpty ||
                     node.workerPrompt.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -983,7 +1273,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 if (_messagesForNode(run.messages, node, 'roundtable').isEmpty)
                   nodeIsRunning
                       ? const QuorumThinkingIndicator(
-                          label: '圆桌成员正在思考并组织第一轮观点...',
+                          label: '圆桌成员正在并发思考并组织第一轮独立观点...',
                         )
                       : _emptyHint(c, '等待圆桌节点执行...'),
               ] else if (node.kind == 'leader_plan') ...[
@@ -1362,6 +1652,252 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     );
   }
 
+  String _stanceOfMessage(WishMessage m) {
+    if (m.kind == 'consensus') return 'consensus';
+    final t = m.content.trim();
+    if (t.isEmpty) return 'thinking';
+    final u = t.toUpperCase();
+    if (t.startsWith('[执行失败]')) return 'error';
+    if (u.contains('[OBJECT]') || u.contains('[COUNTER]')) return 'object';
+    if (u.contains('[GREEN]') ||
+        u.contains('[AGREE]') ||
+        t.contains('亮绿灯') ||
+        t.startsWith('同意') ||
+        t.startsWith('赞同')) {
+      return 'green';
+    }
+    if (u.contains('[AMEND]') || t.contains('附条件')) return 'amend';
+    return 'proposal';
+  }
+
+  Widget _buildRoundtableGreenLightBoard(
+    QuorumColors c,
+    WishRun run,
+    WishWorkflowNode node,
+    List<WishMessage> msgs,
+  ) {
+    final members = node.participantRoles.isNotEmpty
+        ? node.participantRoles
+            .map((rk) =>
+                run.team.where((m) => m.roleKey == rk).firstOrNull)
+            .whereType<WishTeamMember>()
+            .toList()
+        : run.team;
+    if (members.isEmpty) return const SizedBox.shrink();
+
+    int greenCount = 0;
+    final hasLeaderCharter = msgs.any((m) => m.kind == 'consensus');
+    final latestRound =
+        msgs.fold<int>(0, (mx, m) => m.round > mx ? m.round : mx);
+
+    final tiles = <Widget>[];
+    for (final mem in members) {
+      final mine = msgs
+          .where((m) => m.roleTitle == mem.roleTitle && m.kind != 'consensus')
+          .toList();
+      final last = mine.isNotEmpty ? mine.last : null;
+      final st = last == null ? 'waiting' : _stanceOfMessage(last);
+      final isGreen = st == 'green' || st == 'amend';
+      if (isGreen) greenCount++;
+
+      final Color badgeColor = switch (st) {
+        'green' => c.success,
+        'amend' => c.warning,
+        'object' => c.danger,
+        'thinking' => c.brandTeal,
+        'error' => c.danger,
+        'proposal' => c.accent,
+        _ => c.textMuted,
+      };
+      final String badgeLabel = switch (st) {
+        'green' => '🟢 已亮绿灯',
+        'amend' => '🟡 附条件绿灯',
+        'object' => '🔴 提出异议',
+        'thinking' => '思考中...',
+        'error' => '异常',
+        'proposal' => '已提案',
+        _ => '待发言',
+      };
+
+      tiles.add(
+        Container(
+          padding: const EdgeInsets.fromLTRB(9, 7, 11, 7),
+          decoration: BoxDecoration(
+            color: st == 'green'
+                ? c.successSoft.withValues(alpha: 0.65)
+                : c.bgApp,
+            borderRadius: BorderRadius.circular(QuorumRadius.sm),
+            border: Border.all(
+              color: st == 'green'
+                  ? c.success.withValues(alpha: 0.45)
+                  : c.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              QuorumRoleAvatar(
+                roleTitle: mem.roleTitle,
+                isLeader: mem.isLeader,
+                size: 24,
+                statusColor: badgeColor,
+              ),
+              const SizedBox(width: 7),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    mem.roleTitle,
+                    style: TextStyle(
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    badgeLabel,
+                    style: TextStyle(
+                      fontSize: 10.2,
+                      fontWeight: FontWeight.w600,
+                      color: badgeColor,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final allGreen = greenCount >= members.length;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(QuorumRadius.md),
+        border: Border.all(
+          color: allGreen ? c.success.withValues(alpha: 0.45) : c.borderStrong,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Wrap(
+                spacing: 7,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  QuorumStatusDot(
+                    color: allGreen ? c.success : c.accent,
+                    pulse: !hasLeaderCharter && run.status == 'running',
+                    size: 7,
+                  ),
+                  Text(
+                    '圆桌绿灯表决台',
+                    style: TextStyle(
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  if (latestRound > 0)
+                    QuorumPill(label: '第 $latestRound 轮', mono: true),
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  QuorumPill(
+                    label: allGreen
+                        ? '🟢 全员亮绿灯 ($greenCount/${members.length})'
+                        : '🟢 绿灯进度 $greenCount/${members.length}',
+                    bg: allGreen ? c.successSoft : c.bgSubtle,
+                    fg: allGreen ? c.success : c.textSecondary,
+                  ),
+                  if (hasLeaderCharter)
+                    QuorumPill(
+                      label: '✦ Leader 已终局拍板',
+                      bg: c.accentSoft,
+                      fg: c.accent,
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Wrap(spacing: 8, runSpacing: 8, children: tiles),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThoughtChainPane(QuorumColors c, WishRun run) {
+    if (run.workflowNodes.isEmpty) {
+      return Center(child: _emptyHint(c, '暂无工作流思维链'));
+    }
+    final steps = <QuorumThoughtStep>[];
+    for (int i = 0; i < run.workflowNodes.length; i++) {
+      final n = run.workflowNodes[i];
+      final nr = run.nodeRuns.where((r) => r.nodeId == n.id).firstOrNull;
+      final st = nr?.status ?? (n.enabled ? 'pending' : 'skipped');
+      final badge = switch (st) {
+        'passed' => nr?.score != null ? '通过 · ${nr!.score}分' : '已完成',
+        'running' => '执行中',
+        'waiting_gate' => '待人工放行',
+        'looping' => '回环修复',
+        'failed' => '异常',
+        'skipped' => '已跳过',
+        _ => '排队中',
+      };
+      steps.add(QuorumThoughtStep(
+        id: n.id,
+        title: '0${i + 1} · ${n.name}',
+        subtitle: (nr?.verdict.isNotEmpty == true)
+            ? nr!.verdict
+            : (n.assignReason.isNotEmpty
+                ? n.assignReason
+                : describeWorkflowNodeActors(n, run.team)),
+        status: st,
+        badge: badge,
+        elapsedText: (nr?.elapsedMs ?? 0) > 0
+            ? '${(nr!.elapsedMs / 1000).toStringAsFixed(1)}s'
+            : '',
+        selected: n.id == _selectedRunNodeId,
+      ));
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionHeading(c, '执行思维链 · 点击任意节点可查看详情与对话'),
+              const SizedBox(height: 12),
+              QuorumThoughtChain(
+                steps: steps,
+                onSelect: (id) => setState(() {
+                  _selectedRunNodeId = id;
+                  _runViewTab = 0;
+                }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTimelinePane(BuildContext context, QuorumColors c,
       List<WishMessage> msgs, String runStatus) {
     if (msgs.isEmpty) {
@@ -1389,76 +1925,161 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   Widget _buildMessageCard(
       BuildContext context, QuorumColors c, WishMessage m,
       [String runStatus = 'running']) {
-    final isAgree = m.content.trim().startsWith('[AGREE]') ||
-        m.content.trim().startsWith('同意');
-    final isErr = m.content.trim().startsWith('[执行失败]');
+    final stance = _stanceOfMessage(m);
+    final isConsensus = stance == 'consensus';
+    final isErr = stance == 'error';
     final isThinking = m.content.isEmpty && runStatus == 'running';
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: c.bgSurface,
-        borderRadius: BorderRadius.circular(QuorumRadius.md),
-        border: Border.all(
-          color: isThinking
-              ? c.brandTeal.withValues(alpha: 0.45)
-              : (isErr ? c.danger.withValues(alpha: 0.45) : c.border),
-        ),
-      ),
-      child: Column(
+    final isLeaderMsg = isConsensus ||
+        m.roleTitle.toLowerCase().contains('leader') ||
+        m.roleTitle.contains('总控');
+
+    final Color? avatarDot = switch (stance) {
+      'green' || 'consensus' => c.success,
+      'amend' => c.warning,
+      'object' || 'error' => c.danger,
+      'thinking' => c.brandTeal,
+      _ => null,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Wrap(
-                spacing: 7,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(m.roleTitle,
-                      style: TextStyle(
-                          fontSize: 12.6,
-                          fontWeight: FontWeight.w600,
-                          color: c.textPrimary)),
-                  if (m.personaName.isNotEmpty)
-                    QuorumPill(label: m.personaName, mono: true),
-                  if (m.replyTo.isNotEmpty)
-                    QuorumPill(
-                        label: '回应 ${m.replyTo}',
-                        bg: c.bgSubtle,
-                        fg: c.textSecondary),
-                  if (isAgree)
-                    QuorumPill(
-                        label: '同意', bg: c.successSoft, fg: c.success),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: QuorumRoleAvatar(
+              roleTitle: m.roleTitle,
+              isLeader: isLeaderMsg,
+              size: 32,
+              statusColor: avatarDot,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
+              decoration: BoxDecoration(
+                color: isConsensus ? null : c.bgSurface,
+                gradient: isConsensus
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          c.success.withValues(alpha: 0.08),
+                          c.accent.withValues(alpha: 0.06),
+                          c.bgSurface,
+                        ],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isConsensus
+                      ? c.success.withValues(alpha: 0.45)
+                      : (isThinking
+                          ? c.brandTeal.withValues(alpha: 0.48)
+                          : (isErr
+                              ? c.danger.withValues(alpha: 0.45)
+                              : c.border)),
+                  width: isConsensus ? 1.4 : 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.028),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
                 ],
               ),
-              if (m.dispatchedPrompt.isNotEmpty)
-                QuorumButton(
-                  label: '指令透视',
-                  icon: Icons.visibility_outlined,
-                  compact: true,
-                  style: QuorumButtonStyle.ghost,
-                  onTap: () => _openPromptInspectDialog(
-                      context, '${m.roleTitle} 实际输入', m.dispatchedPrompt),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (isThinking)
-            QuorumThinkingIndicator(
-              label: '${m.roleTitle} 正在深度思考并组织输出...',
-            )
-          else
-            SelectableText(
-              m.content.isEmpty ? '（未收到输出，已中断）' : m.content,
-              style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.55,
-                  color: isErr ? c.danger : c.textPrimary),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 5,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(m.roleTitle,
+                              style: TextStyle(
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textPrimary)),
+                          if (isConsensus)
+                            QuorumPill(
+                              label: '✦ Leader 终局总结与工程契约',
+                              bg: c.successSoft,
+                              fg: c.success,
+                            )
+                          else if (stance == 'green')
+                            QuorumPill(
+                              label: '🟢 亮绿灯 · 同意定案',
+                              bg: c.successSoft,
+                              fg: c.success,
+                            )
+                          else if (stance == 'amend')
+                            QuorumPill(
+                              label: '🟡 附条件亮绿灯',
+                              bg: c.warningSoft,
+                              fg: c.warning,
+                            )
+                          else if (stance == 'object')
+                            QuorumPill(
+                              label: '🔴 提出异议',
+                              bg: c.dangerSoft,
+                              fg: c.danger,
+                            )
+                          else if (m.round > 0 && m.phase == 'roundtable')
+                            QuorumPill(
+                              label: '第 ${m.round} 轮提案',
+                              bg: c.accentSoft,
+                              fg: c.accent,
+                            ),
+                          if (m.personaName.isNotEmpty)
+                            QuorumPill(label: m.personaName, mono: true),
+                          if (m.replyTo.isNotEmpty)
+                            QuorumPill(
+                                label: '回应 ${m.replyTo}',
+                                bg: c.bgSubtle,
+                                fg: c.textSecondary),
+                        ],
+                      ),
+                      if (m.dispatchedPrompt.isNotEmpty)
+                        QuorumButton(
+                          label: '指令透视',
+                          icon: Icons.visibility_outlined,
+                          compact: true,
+                          style: QuorumButtonStyle.ghost,
+                          onTap: () => _openPromptInspectDialog(
+                              context, '${m.roleTitle} 实际输入', m.dispatchedPrompt),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (isThinking)
+                    QuorumThinkingIndicator(
+                      label: '${m.roleTitle} 正在深度思考并组织输出...',
+                    )
+                  else if (isErr || m.content.isEmpty)
+                    SelectableText(
+                      m.content.isEmpty ? '（未收到输出，已中断）' : m.content,
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.55,
+                          color: isErr ? c.danger : c.textMuted),
+                    )
+                  else
+                    QuorumMarkdownView(data: m.content),
+                ],
+              ),
             ),
+          ),
         ],
       ),
     );
@@ -1600,39 +2221,68 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
       }
     }
 
+    // Ant Design X Floating Rounded Bottom Sender Dock
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 14),
       decoration: BoxDecoration(
-        color: c.bgSurface,
+        color: c.bgApp,
         border: Border(top: BorderSide(color: c.border)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 34,
-              child: TextField(
-                controller: _followCtrl,
-                onSubmitted: (_) => submit(),
-                style: TextStyle(fontSize: 12.5, color: c.textPrimary),
-                decoration: _compactInputDec(
-                  c,
-                  isRunning
-                      ? '工作流运行中：输入实时指导意见，后续节点立即生效...'
-                      : '输入下一轮增量需求或修改要求，按当前工作流继续迭代...',
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.borderStrong),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
                 ),
-              ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isRunning
+                      ? Icons.campaign_outlined
+                      : Icons.auto_fix_high_outlined,
+                  size: 16,
+                  color: isRunning ? c.accent : c.brandTeal,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _followCtrl,
+                    onSubmitted: (_) => submit(),
+                    style: TextStyle(fontSize: 12.6, color: c.textPrimary),
+                    decoration: InputDecoration.collapsed(
+                      hintText: isRunning
+                          ? '工作流运行中：随时插话指导，后续节点立即遵循你的新要求...'
+                          : '输入下一轮增量需求或细节打磨要求，按当前工作流继续迭代...',
+                      hintStyle:
+                          TextStyle(fontSize: 12.2, color: c.textMuted),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                QuorumButton(
+                  label: isRunning ? '插话指导' : '继续迭代',
+                  icon: isRunning
+                      ? Icons.arrow_upward_rounded
+                      : Icons.replay_rounded,
+                  style: QuorumButtonStyle.primary,
+                  compact: true,
+                  onTap: submit,
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          QuorumButton(
-            label: isRunning ? '插话指导' : '继续迭代',
-            icon: isRunning ? Icons.send_rounded : Icons.replay_rounded,
-            style: QuorumButtonStyle.primary,
-            compact: true,
-            onTap: submit,
-          ),
-        ],
+        ),
       ),
     );
   }

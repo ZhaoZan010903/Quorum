@@ -13,13 +13,13 @@ String? _locateEngineBinary() {
   final exeDir = File(Platform.resolvedExecutable).parent.path;
   final cwd = Directory.current.path;
   final candidates = <String>[
-    '$exeDir${Platform.pathSeparator}Quorum.exe',
-    '$exeDir${Platform.pathSeparator}quorum.exe',
-    '$exeDir${Platform.pathSeparator}..${Platform.pathSeparator}Quorum.exe',
-    '$cwd${Platform.pathSeparator}dist${Platform.pathSeparator}Quorum.exe',
-    '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}dist${Platform.pathSeparator}Quorum.exe',
-    '$cwd${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}quorum.exe',
-    '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}quorum.exe',
+    '$exeDir${Platform.pathSeparator}quorum_engine.exe',
+    '$exeDir${Platform.pathSeparator}..${Platform.pathSeparator}quorum_engine.exe',
+    '$cwd${Platform.pathSeparator}dist${Platform.pathSeparator}quorum_engine.exe',
+    '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}dist${Platform.pathSeparator}quorum_engine.exe',
+    '$cwd${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}quorum_engine.exe',
+    '$cwd${Platform.pathSeparator}..${Platform.pathSeparator}target${Platform.pathSeparator}release${Platform.pathSeparator}quorum_engine.exe',
+    '$cwd${Platform.pathSeparator}target${Platform.pathSeparator}debug${Platform.pathSeparator}quorum_engine.exe',
   ];
   for (final p in candidates) {
     if (File(p).existsSync()) return p;

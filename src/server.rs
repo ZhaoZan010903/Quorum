@@ -18,16 +18,11 @@ use axum::{
 };
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
-use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-
-#[derive(RustEmbed)]
-#[folder = "embedded_web/"]
-struct FrontendAssets;
 
 pub struct AppServerState {
     pub hub: Arc<EngineHub>,
@@ -220,66 +215,20 @@ fn err_resp(status: StatusCode, msg: impl Into<String>) -> (StatusCode, Json<Val
     (status, Json(json!({"error": msg.into()})))
 }
 
-#[cfg(debug_assertions)]
-fn locate_dev_flutter_web_dir() -> Option<std::path::PathBuf> {
-    let dev = std::path::PathBuf::from("flutter_app").join("build").join("web");
-    if dev.join("flutter_bootstrap.js").is_file() {
-        return Some(dev);
-    }
-    None
-}
-
 async fn static_handler(uri: Uri) -> Response {
     let raw = uri.path().trim_start_matches('/');
-    let path = if raw.is_empty() { "index.html" } else { raw };
-
-    #[cfg(debug_assertions)]
-    if let Some(web_dir) = locate_dev_flutter_web_dir()
-        && let Some(full) = wish::safe_wish_path(&web_dir, path)
-        && full.is_file()
-        && let Ok(bytes) = std::fs::read(&full)
-    {
-        let mime = mime_guess::from_path(&full).first_or_octet_stream();
+    if raw.is_empty() || raw == "health" {
         return (
-            [
-                (axum::http::header::CONTENT_TYPE, mime.as_ref()),
-                (axum::http::header::CACHE_CONTROL, "no-cache"),
-            ],
-            bytes,
+            StatusCode::OK,
+            Json(json!({
+                "name": "Quorum Engine",
+                "version": env!("CARGO_PKG_VERSION"),
+                "status": "ok",
+                "ui": "native-flutter-desktop"
+            })),
         )
             .into_response();
     }
-
-    if let Some(file) = FrontendAssets::get(path) {
-        let mime = mime_guess::from_path(path).first_or_octet_stream();
-        let cache = if path == "index.html" || path == "flutter_bootstrap.js" {
-            "no-cache"
-        } else {
-            "public, max-age=86400"
-        };
-        return (
-            [
-                (axum::http::header::CONTENT_TYPE, mime.as_ref()),
-                (axum::http::header::CACHE_CONTROL, cache),
-            ],
-            file.data.into_owned(),
-        )
-            .into_response();
-    }
-
-    if !path.contains('.')
-        && let Some(index) = FrontendAssets::get("index.html")
-    {
-        return (
-            [
-                (axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8"),
-                (axum::http::header::CACHE_CONTROL, "no-cache"),
-            ],
-            index.data.into_owned(),
-        )
-            .into_response();
-    }
-
     (StatusCode::NOT_FOUND, "Not Found").into_response()
 }
 

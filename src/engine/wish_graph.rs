@@ -14,26 +14,42 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-fn detect_agree_stance(text: &str) -> bool {
+fn detect_roundtable_stance(text: &str) -> &'static str {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return false;
+        return "object";
     }
     let upper = trimmed.to_ascii_uppercase();
-    if upper.contains("[AGREE]")
+    if upper.contains("[OBJECT]") || upper.contains("[COUNTER]") {
+        return "object";
+    }
+    if upper.contains("[GREEN]")
+        || upper.contains("[AGREE]")
         || upper.contains("STANCE: AGREE")
-        || upper.contains("立场：同意")
-        || upper.contains("立场: 同意")
+        || trimmed.contains("亮绿灯")
+        || trimmed.contains("立场：同意")
+        || trimmed.contains("立场: 同意")
     {
-        return true;
+        return "green";
+    }
+    if upper.contains("[AMEND]") || trimmed.contains("附条件通过") || trimmed.contains("补充修订") {
+        return "amend";
     }
     let first_line = trimmed.lines().next().unwrap_or("").trim();
-    matches!(first_line, "同意" | "同意。" | "无异议" | "赞同" | "AGREE")
-        || (trimmed.chars().count() <= 60
-            && (trimmed.contains("同意") || trimmed.contains("无异议"))
+    if matches!(first_line, "同意" | "同意。" | "无异议" | "赞同" | "AGREE" | "GREEN")
+        || (trimmed.chars().count() <= 80
+            && (trimmed.contains("同意") || trimmed.contains("无异议") || trimmed.contains("赞同"))
             && !trimmed.contains("不同意")
             && !trimmed.contains("反对")
-            && !trimmed.contains("补充修改"))
+            && !trimmed.contains("异议"))
+    {
+        return "green";
+    }
+    "object"
+}
+
+fn detect_agree_stance(text: &str) -> bool {
+    matches!(detect_roundtable_stance(text), "green" | "amend")
 }
 
 fn granularity_directive(g: &str) -> &'static str {
@@ -317,7 +333,7 @@ fn parse_leader_auto_workflow(
                     consensus_mode: s(
                         "consensusMode",
                         if kind == "roundtable" {
-                            "single_pass"
+                            "unanimous"
                         } else {
                             ""
                         },
@@ -1080,36 +1096,112 @@ pub async fn run_workflow_graph(
                     let mut transcript: Vec<String> = Vec::new();
                     let mut agreed_roles: HashSet<String> = HashSet::new();
                     let max_r = if node.max_rounds == 0 {
-                        12
+                        6
                     } else {
-                        node.max_rounds.min(12)
+                        node.max_rounds.clamp(2, 12)
                     };
                     let mut reached = false;
-                    let mut prev_speaker = "发起人".to_string();
+                    let mut last_round_used = 1usize;
 
-                    'debate: for r in 1..=max_r {
+                    // ── ROUND 1: CONCURRENT INDEPENDENT PROPOSALS (3x faster, zero groupthink!) ──
+                    update_node_run(&hub, &live, &node.id, |nr| {
+                        nr.verdict = format!(
+                            "第 1/{} 轮 · {} 位成员并发发表独立方案...",
+                            max_r,
+                            participants.len()
+                        );
+                    });
+
+                    let mut r1_handles = Vec::new();
+                    for spk in &participants {
+                        let hub_c = Arc::clone(&hub);
+                        let live_c = Arc::clone(&live);
+                        let spk_c = spk.clone();
+                        let team_c = team.clone();
+                        let node_id_c = node.id.clone();
+                        let cancel_c = cancel_rx.clone();
+                        let prompt = format!(
+                            "你担任「{}」，正在「{}」圆桌第 1 轮（并发独立提案）。{}\n\n【目标需求】\n{}\n{}{}{}\n【当前目录摘要（已提供，请勿再调用工具探测目录）】\n{}\n\n请直接从你的专业视角给出独立方案（320字以内）：\n1. 核心产品/体验观点与隐性风险；\n2. 推荐技术选型；\n3. 你负责的模块边界与跨角色接口契约。",
+                            spk.role_title,
+                            node.name,
+                            gran_blk,
+                            delta_wish.as_deref().unwrap_or(&original_wish),
+                            read_boss_notes_block(&live),
+                            extra_inst,
+                            rework_blk,
+                            existing_files,
+                        );
+                        r1_handles.push(tokio::spawn(async move {
+                            let res = invoke_roundtable_speaker(
+                                &hub_c,
+                                &live_c,
+                                &spk_c,
+                                &team_c,
+                                "roundtable",
+                                &node_id_c,
+                                1,
+                                "proposal",
+                                "@全体成员",
+                                &prompt,
+                                "read-only",
+                                cancel_c,
+                            )
+                            .await;
+                            (spk_c, res)
+                        }));
+                    }
+
+                    let mut prev_speaker = synth.role_title.clone();
+                    for h in r1_handles {
+                        let Ok((spk, res)) = h.await else {
+                            continue;
+                        };
+                        match res {
+                            Ok(reply) => {
+                                transcript.push(format!(
+                                    "### R1 · @{}\n{}",
+                                    spk.role_title,
+                                    clip(&reply, 1400)
+                                ));
+                                prev_speaker = spk.role_title.clone();
+                            }
+                            Err(e) => {
+                                let reason = format!("{} 第1轮提案失败：{}", spk.role_title, e);
+                                update_node_run(&hub, &live, &node.id, |nr| {
+                                    nr.status = "failed".into();
+                                    nr.verdict = clip(&reason, 160);
+                                });
+                                mark_wish_failed_or_cancelled(
+                                    &hub,
+                                    &live,
+                                    check_cancel(),
+                                    &reason,
+                                );
+                                return;
+                            }
+                        }
+                    }
+
+                    // ── ROUNDS 2..=max_r: CROSS-CRITIQUE & EXPLICIT GREEN-LIGHT QUORUM ──
+                    'debate: for r in 2..=max_r {
+                        last_round_used = r;
                         for spk in &participants {
                             if check_cancel() {
                                 mark_wish_failed_or_cancelled(&hub, &live, true, "圆桌阶段已取消");
                                 return;
                             }
-                            let hist = if transcript.is_empty() {
-                                "（尚无发言，请你首发观点、技术选型与原型构想）".into()
-                            } else {
-                                transcript.join("\n\n")
-                            };
                             let prompt = format!(
-                                "你担任「{}」，正在「{}」圆桌第 {} 轮讨论。{}\n\n【目标需求】\n{}\n{}{}{}\n【当前目录摘要（已提供，请勿再调用工具探测目录）】\n{}\n\n【历史讨论】\n{}\n\n请围绕「产品观点 → 技术选型 → 原型与架构设计」直接回应 @{}：\n- 若完全赞同当前方案且无遗漏，请在首行输出 `[AGREE]` 并简述确认要点；\n- 若需补充或反驳，请在首行输出 `[COUNTER]` 并给出具体可落地修正方案（350字以内）。",
+                                "你担任「{}」，正在「{}」圆桌第 {}/{} 轮（交叉质疑与亮绿灯表决）。{}\n\n【目标需求】\n{}\n{}{}{}\n【已发言记录】\n{}\n\n请综合审阅所有队友意见并直接回应 @{}，**第一行必须明确表态标签**：\n- `[GREEN]`：🟢 亮绿灯，完全认同当前整合方案并确认你的模块边界与接口契约（附 2–3 条确认要点）；\n- `[AMEND]`：🟡 附条件亮绿灯，总体赞同但补充 1–2 条具体接口/边界补丁；\n- `[OBJECT]`：🔴 提出异议，指出明确阻塞隐患并给出可落地替代方案（280字以内）。",
                                 spk.role_title,
                                 node.name,
                                 r,
+                                max_r,
                                 gran_blk,
                                 delta_wish.as_deref().unwrap_or(&original_wish),
                                 read_boss_notes_block(&live),
                                 extra_inst,
                                 rework_blk,
-                                existing_files,
-                                hist,
+                                transcript.join("\n\n"),
                                 prev_speaker,
                             );
                             let reply = match invoke_roundtable_speaker(
@@ -1120,11 +1212,7 @@ pub async fn run_workflow_graph(
                                 "roundtable",
                                 &node.id,
                                 r,
-                                if r == 1 && transcript.is_empty() {
-                                    "proposal"
-                                } else {
-                                    "critique"
-                                },
+                                "critique",
                                 &format!("@{}", prev_speaker),
                                 &prompt,
                                 "read-only",
@@ -1134,7 +1222,7 @@ pub async fn run_workflow_graph(
                             {
                                 Ok(txt) => txt,
                                 Err(e) => {
-                                    let reason = format!("{} 发言失败：{}", spk.role_title, e);
+                                    let reason = format!("{} 第{}轮表决失败：{}", spk.role_title, r, e);
                                     update_node_run(&hub, &live, &node.id, |nr| {
                                         nr.status = "failed".into();
                                         nr.verdict = clip(&reason, 160);
@@ -1152,29 +1240,50 @@ pub async fn run_workflow_graph(
                                 "### R{} · @{}\n{}",
                                 r,
                                 spk.role_title,
-                                clip(&reply, 1500)
+                                clip(&reply, 1400)
                             ));
                             prev_speaker = spk.role_title.clone();
                             if detect_agree_stance(&reply) {
                                 agreed_roles.insert(spk.role_key.clone());
                             } else {
                                 agreed_roles.clear();
-                                agreed_roles.insert(spk.role_key.clone());
                             }
-                            if r >= 2 && agreed_roles.len() >= participants.len() {
+                            let green_cnt = agreed_roles.len();
+                            let total_cnt = participants.len();
+                            update_node_run(&hub, &live, &node.id, |nr| {
+                                nr.verdict = format!(
+                                    "第 {}/{} 轮表决 · 🟢 已亮绿灯 {}/{}",
+                                    r, max_r, green_cnt, total_cnt
+                                );
+                            });
+                            if green_cnt >= total_cnt {
                                 reached = true;
                                 break 'debate;
                             }
                         }
                     }
 
+                    // ── MANDATORY LEADER CLOSING SUMMARY & ENGINEERING CHARTER ──
+                    update_node_run(&hub, &live, &node.id, |nr| {
+                        nr.verdict = format!(
+                            "{} · 等待 Leader「{}」终局总结与拍板...",
+                            if reached {
+                                format!("🟢 全员亮绿灯 ({}/{})", participants.len(), participants.len())
+                            } else {
+                                format!("已完成 {} 轮讨论", last_round_used)
+                            },
+                            synth.role_title
+                        );
+                    });
+
                     let synth_prompt = format!(
-                        "你担任圆桌拍板官「{}」。全体参会成员已完成讨论（{}）。请将本次圆桌内容系统整理为最终定案，清晰列出：\n1. 核心产品定位与功能清单；\n2. 最终技术选型；\n3. 界面原型与交互布局方案；\n4. 给下游开发成员的关键接口契约与红线（500字以内）。\n\n【圆桌记录】\n{}",
+                        "你担任圆桌拍板官 Leader「{}」。全体参会成员已完成 {} 轮讨论（{}）。\n请发表**正式的终局总结与工程契约定案**，面向全体下游开发成员清晰输出：\n1. **表决与共识结论**：简要汇总各方核心共识与采纳的补丁；\n2. **最终技术选型与目录分工**：明确锁定的技术栈及各成员独占文件路径（严禁多人写同一文件冲突）；\n3. **跨模块接口契约**：锁定核心数据结构、函数/事件/API 名称；\n4. **交互与验收红线**：明确下游联调与 QA 必须守住的质量底线（550字以内）。\n\n【圆桌完整记录】\n{}",
                         synth.role_title,
+                        last_round_used,
                         if reached {
-                            "已达成全员共识"
+                            format!("🟢 全员亮绿灯达成共识 {}/{}", participants.len(), participants.len())
                         } else {
-                            "已达最大轮次，请综合拍板"
+                            "已达最大讨论轮次，请综合各方意见终局拍板".to_string()
                         },
                         transcript.join("\n\n")
                     );
@@ -1185,7 +1294,7 @@ pub async fn run_workflow_graph(
                         &team,
                         "roundtable",
                         &node.id,
-                        max_r,
+                        last_round_used + 1,
                         "consensus",
                         "@全体成员",
                         &synth_prompt,
@@ -1196,17 +1305,18 @@ pub async fn run_workflow_graph(
                     .unwrap_or_else(|_| transcript.join("\n\n"));
 
                     roundtable_summary = format!(
-                        "{}\n\n### 圆桌定案（@{} 整理）\n{}",
-                        transcript.join("\n\n"),
+                        "### 圆桌终局定案（@{} 拍板总结）\n{}\n\n---\n{}",
                         synth.role_title,
-                        clip(&final_con, 2400)
+                        clip(&final_con, 2600),
+                        transcript.join("\n\n"),
                     );
+                    blackboard.insert(node.id.clone(), clip(&final_con, 2200));
                     update_node_run(&hub, &live, &node.id, |nr| {
                         nr.status = "passed".into();
                         nr.verdict = if reached {
-                            format!("全员达成共识（{} 人）", participants.len())
+                            format!("🟢 全员亮绿灯（{}/{}）· Leader 已终局拍板", participants.len(), participants.len())
                         } else {
-                            format!("已整理技术选型与原型定案（{} 人）", participants.len())
+                            format!("完成 {} 轮讨论 · Leader 已终局拍板", last_round_used)
                         };
                         nr.output_preview = clip(&final_con, 260);
                         nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
@@ -1276,6 +1386,7 @@ pub async fn run_workflow_graph(
                         clip(&lead_reply, 2200)
                     )];
                     let mut prev_title = synth.role_title.clone();
+                    let mut green_count = 1usize;
 
                     for (round_no, rev) in
                         (2usize..).zip(participants.iter().filter(|m| m.role_key != synth.role_key))
@@ -1285,7 +1396,7 @@ pub async fn run_workflow_graph(
                             return;
                         }
                         let critique_prompt = format!(
-                            "你担任「{}」。请审阅前面队友的方案并直接回应 @{}（无需探测目录，直接发表观点）：\n\n{}\n\n【目标需求】\n{}\n{}\n\n请从你的专业视角发表独立看法，聚焦技术选型、原型设计隐患以及你岗位管辖的接口契约或文件边界（350字以内）。",
+                            "你担任「{}」。请审阅前面队友的方案并直接回应 @{}（无需探测目录，直接发表观点）：\n\n{}\n\n【目标需求】\n{}\n{}\n\n首行请明确标注 `[GREEN]`（🟢 亮绿灯同意）、`[AMEND]`（🟡 补充修订）或 `[OBJECT]`（🔴 提出异议），再从你的专业视角锁定技术选型、原型隐患与你负责的接口/文件边界（320字以内）。",
                             rev.role_title,
                             prev_title,
                             notes.join("\n\n"),
@@ -1324,6 +1435,9 @@ pub async fn run_workflow_graph(
                                 return;
                             }
                         };
+                        if detect_agree_stance(&rev_reply) {
+                            green_count += 1;
+                        }
                         notes.push(format!(
                             "### @{} 意见\n{}",
                             rev.role_title,
@@ -1332,11 +1446,44 @@ pub async fn run_workflow_graph(
                         prev_title = rev.role_title.clone();
                     }
 
-                    roundtable_summary = notes.join("\n\n");
+                    // Mandatory Leader Closing Summary even in single_pass mode!
+                    let closing_prompt = format!(
+                        "你担任圆桌主持人 Leader「{}」。所有成员已发表完意见，请你做**终局总结与拍板定案**（450字以内）：\n1. 总结各方共识与采纳的补充建议；\n2. 锁定技术选型、目录与独占文件边界；\n3. 明确跨模块接口契约与下游验收标准。\n\n【圆桌记录】\n{}",
+                        synth.role_title,
+                        notes.join("\n\n"),
+                    );
+                    let closing_reply = invoke_roundtable_speaker(
+                        &hub,
+                        &live,
+                        &synth,
+                        &team,
+                        "roundtable",
+                        &node.id,
+                        participants.len() + 1,
+                        "consensus",
+                        "@全体成员",
+                        &closing_prompt,
+                        "read-only",
+                        cancel_rx.clone(),
+                    )
+                    .await
+                    .unwrap_or_else(|_| lead_reply.clone());
+
+                    roundtable_summary = format!(
+                        "### 圆桌终局定案（@{} 拍板总结）\n{}\n\n---\n{}",
+                        synth.role_title,
+                        clip(&closing_reply, 2400),
+                        notes.join("\n\n"),
+                    );
+                    blackboard.insert(node.id.clone(), clip(&closing_reply, 2200));
                     update_node_run(&hub, &live, &node.id, |nr| {
                         nr.status = "passed".into();
-                        nr.verdict = format!("完成 {} 人圆桌方案与原型评审", participants.len());
-                        nr.output_preview = clip(&lead_reply, 260);
+                        nr.verdict = format!(
+                            "🟢 绿灯 {}/{} · Leader 已完成终局总结定案",
+                            green_count,
+                            participants.len()
+                        );
+                        nr.output_preview = clip(&closing_reply, 260);
                         nr.elapsed_ms += node_started.elapsed().as_millis() as u64;
                     });
                 }

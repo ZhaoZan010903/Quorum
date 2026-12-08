@@ -1,7 +1,8 @@
 import 'window_bridge_stub.dart'
+    if (dart.library.io) 'window_bridge_io.dart'
     if (dart.library.js_interop) 'window_bridge_web.dart' as impl;
 
-/// Platform bridge to control the native borderless Windows 11 desktop window via wry IPC.
+/// Platform bridge to control the native borderless Windows 11 desktop window.
 class DesktopWindowBridge {
   static bool get isDesktopHost => impl.isDesktopHost;
   static void startDrag() => impl.postWindowCommand('win:drag');
