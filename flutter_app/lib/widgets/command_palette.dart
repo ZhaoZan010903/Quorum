@@ -56,16 +56,16 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
         onRun: s.startNewBuild,
       ),
       _PaletteAction(
-        label: '设置：可视化工作流编排',
-        hint: '设置',
+        label: '可视化工作流编排与节点画布',
+        hint: '工作流',
         icon: Icons.account_tree_outlined,
-        onRun: () => s.openSettings(SettingsTab.workflow),
+        onRun: s.openWorkflow,
       ),
       _PaletteAction(
-        label: '设置：角色与团队编制（Leader / Workers）',
-        hint: '设置',
+        label: '独立团队库与角色编制（团队 1 / 团队 2）',
+        hint: '团队',
         icon: Icons.groups_outlined,
-        onRun: () => s.openSettings(SettingsTab.team),
+        onRun: s.openTeam,
       ),
       _PaletteAction(
         label: '设置：本地 Agent CLI 可用性与额度',

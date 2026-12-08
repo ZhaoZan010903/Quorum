@@ -8,9 +8,9 @@ import '../theme/quorum_theme.dart';
 import 'emil_motion.dart';
 
 /// True Visual Flowchart / DAG Canvas shared by BOTH:
-/// - Settings Flowchart Designer (editable, with 1-click `+ 并行分支` & `+ 下游节点` actions)
-/// - Workbench Live Run Monitor (live parallel branches pulsing simultaneously with status/score!)
-class QuorumFlowchartCanvas extends StatelessWidget {
+/// - Workflow Studio Designer (editable: `+并行`, `+后续`, interactive `+ 新建节点` canvas card, auto-scroll)
+/// - Workbench Live Run Monitor (live parallel branches pulsing simultaneously with animated active edges!)
+class QuorumFlowchartCanvas extends StatefulWidget {
   const QuorumFlowchartCanvas({
     super.key,
     required this.nodes,
@@ -21,6 +21,7 @@ class QuorumFlowchartCanvas extends StatelessWidget {
     this.editable = false,
     this.onAddParallelBranch,
     this.onAddDownstream,
+    this.onAddNewNode,
   });
 
   final List<WishWorkflowNode> nodes;
@@ -31,15 +32,98 @@ class QuorumFlowchartCanvas extends StatelessWidget {
   final bool editable;
   final ValueChanged<WishWorkflowNode>? onAddParallelBranch;
   final ValueChanged<WishWorkflowNode>? onAddDownstream;
+  final VoidCallback? onAddNewNode;
 
+  @override
+  State<QuorumFlowchartCanvas> createState() => _QuorumFlowchartCanvasState();
+}
+
+class _QuorumFlowchartCanvasState extends State<QuorumFlowchartCanvas>
+    with SingleTickerProviderStateMixin {
   static const double _cardW = 212;
   static const double _cardH = 104;
-  static const double _colGap = 54;
+  static const double _ghostW = 148;
+  static const double _colGap = 52;
   static const double _rowGap = 18;
   static const double _padX = 18;
   static const double _padY = 18;
 
+  final ScrollController _hScroll = ScrollController();
+  late final AnimationController _flowCtrl;
+  Map<String, Rect> _lastRects = const {};
+
+  bool get _hasRunningNode =>
+      widget.nodeRuns.any((r) => r.status == 'running');
+
+  @override
+  void initState() {
+    super.initState();
+    _flowCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncFlowAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuorumFlowchartCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncFlowAnimation();
+    if (widget.selectedNodeId != oldWidget.selectedNodeId ||
+        widget.nodes.length > oldWidget.nodes.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToSelected();
+      });
+    }
+  }
+
+  void _syncFlowAnimation() {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_hasRunningNode && !reduce) {
+      if (!_flowCtrl.isAnimating) _flowCtrl.repeat();
+    } else {
+      if (_flowCtrl.isAnimating) _flowCtrl.stop();
+    }
+  }
+
+  void _scrollToSelected() {
+    if (!_hScroll.hasClients || widget.selectedNodeId.isEmpty) return;
+    final rect = _lastRects[widget.selectedNodeId];
+    if (rect == null) return;
+    final pos = _hScroll.position;
+    final viewport = pos.viewportDimension;
+    final cur = pos.pixels;
+    if (rect.left < cur + 16) {
+      final target = math.max(0.0, rect.left - 24);
+      _hScroll.animateTo(
+        target,
+        duration: QuorumMotion.medium,
+        curve: QuorumMotion.easeOut,
+      );
+    } else if (rect.right > cur + viewport - 16) {
+      final target = math.min(pos.maxScrollExtent, rect.right - viewport + 36);
+      _hScroll.animateTo(
+        target,
+        duration: QuorumMotion.medium,
+        curve: QuorumMotion.easeOut,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _flowCtrl.dispose();
+    _hScroll.dispose();
+    super.dispose();
+  }
+
   Map<String, List<String>> _effectiveDeps() {
+    final nodes = widget.nodes;
     final ids = nodes.map((n) => n.id).toSet();
     final hasExplicit = nodes.any(
       (n) => n.dependsOn.any((d) => d != n.id && ids.contains(d)),
@@ -77,7 +161,7 @@ class QuorumFlowchartCanvas extends StatelessWidget {
       return d;
     }
 
-    for (final n in nodes) {
+    for (final n in widget.nodes) {
       depthOf(n.id);
     }
     return col;
@@ -86,7 +170,16 @@ class QuorumFlowchartCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.qc;
-    if (nodes.isEmpty) return const SizedBox.shrink();
+    final nodes = widget.nodes;
+    final showAddGhost = widget.editable && widget.onAddNewNode != null;
+
+    if (nodes.isEmpty) {
+      if (!showAddGhost) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: _buildAddGhostCard(c),
+      );
+    }
 
     final deps = _effectiveDeps();
     final colsMap = _computeColumns(deps);
@@ -99,12 +192,14 @@ class QuorumFlowchartCanvas extends StatelessWidget {
     final maxRows = columns.fold<int>(1, (m, col) => math.max(m, col.length));
     final hasLoopback = nodes.any(
       (n) =>
-          (n.kind == 'verify_gate' && n.failStrategy == 'goto_node' && n.gotoNodeId.isNotEmpty) ||
+          (n.kind == 'verify_gate' &&
+              n.failStrategy == 'goto_node' &&
+              n.gotoNodeId.isNotEmpty) ||
           (n.kind == 'human_gate' && n.gotoNodeId.isNotEmpty),
     );
 
-    final canvasW =
-        _padX * 2 + (maxCol + 1) * _cardW + maxCol * _colGap;
+    final baseW = _padX * 2 + (maxCol + 1) * _cardW + maxCol * _colGap;
+    final canvasW = showAddGhost ? baseW + _colGap + _ghostW : baseW;
     final contentH = maxRows * _cardH + (maxRows - 1) * _rowGap;
     final canvasH = _padY * 2 + contentH + (hasLoopback ? 30 : 0);
 
@@ -120,41 +215,139 @@ class QuorumFlowchartCanvas extends StatelessWidget {
         rects[list[r].id] = Rect.fromLTWH(x, y, _cardW, _cardH);
       }
     }
+    _lastRects = rects;
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SizedBox(
-        width: canvasW,
-        height: canvasH,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Smooth Bezier DAG edges + dashed loopback arcs
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _FlowchartEdgePainter(
-                  nodes: nodes,
-                  deps: deps,
-                  rects: rects,
-                  nodeRuns: nodeRuns,
-                  lineColor: c.borderFocus,
-                  activeColor: c.brandTeal,
-                  loopColor: c.warning,
-                  bottomRailY: _padY + contentH + 18,
+    Rect? ghostRect;
+    final leafIds = <String>[];
+    if (showAddGhost) {
+      final gx = _padX + (maxCol + 1) * (_cardW + _colGap);
+      final gy = _padY + (contentH - _cardH) / 2;
+      ghostRect = Rect.fromLTWH(gx, gy, _ghostW, _cardH);
+      final hasChildren = <String>{};
+      for (final ds in deps.values) {
+        hasChildren.addAll(ds);
+      }
+      for (final n in nodes) {
+        if (!hasChildren.contains(n.id)) leafIds.add(n.id);
+      }
+    }
+
+    return Scrollbar(
+      controller: _hScroll,
+      thumbVisibility: true,
+      interactive: true,
+      child: SingleChildScrollView(
+        controller: _hScroll,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 10),
+        child: SizedBox(
+          width: canvasW,
+          height: canvasH,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Smooth Bezier DAG edges + animated energy pulses + dashed loopback arcs
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _flowCtrl,
+                  builder: (_, _) => CustomPaint(
+                    painter: _FlowchartEdgePainter(
+                      nodes: nodes,
+                      deps: deps,
+                      rects: rects,
+                      nodeRuns: widget.nodeRuns,
+                      lineColor: c.borderFocus,
+                      activeColor: c.brandTeal,
+                      loopColor: c.warning,
+                      bottomRailY: _padY + contentH + 18,
+                      ghostRect: ghostRect,
+                      leafIds: leafIds,
+                      flowPhase: _hasRunningNode ? _flowCtrl.value : -1,
+                    ),
+                  ),
                 ),
               ),
-            ),
 
-            // Interactive Flowchart Node Cards
-            for (int i = 0; i < nodes.length; i++)
-              Positioned(
-                left: rects[nodes[i].id]!.left,
-                top: rects[nodes[i].id]!.top,
-                width: _cardW,
-                height: _cardH,
-                child: _buildNodeCard(context, c, nodes[i], i, columns[colsMap[nodes[i].id] ?? 0].length > 1),
+              // Interactive Flowchart Node Cards
+              for (int i = 0; i < nodes.length; i++)
+                Positioned(
+                  left: rects[nodes[i].id]!.left,
+                  top: rects[nodes[i].id]!.top,
+                  width: _cardW,
+                  height: _cardH,
+                  child: _buildNodeCard(
+                    context,
+                    c,
+                    nodes[i],
+                    i,
+                    columns[colsMap[nodes[i].id] ?? 0].length > 1,
+                  ),
+                ),
+
+              // Canvas-Native Interactive `+ 新建节点` Ghost Card
+              if (ghostRect != null)
+                Positioned(
+                  left: ghostRect.left,
+                  top: ghostRect.top,
+                  width: ghostRect.width,
+                  height: ghostRect.height,
+                  child: _buildAddGhostCard(c),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddGhostCard(QuorumColors c) {
+    return QuorumPressable(
+      onTap: widget.onAddNewNode,
+      scaleDown: 0.975,
+      child: CustomPaint(
+        painter: _DashedRRectPainter(
+          color: c.brandTeal.withValues(alpha: 0.55),
+          radius: QuorumRadius.sm,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: c.brandTealSoft.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(QuorumRadius.sm),
+          ),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: c.bgSurface,
+                  shape: BoxShape.circle,
+                  border:
+                      Border.all(color: c.brandTeal.withValues(alpha: 0.45)),
+                ),
+                child: Icon(Icons.add_rounded, size: 17, color: c.brandTeal),
               ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                '新增节点',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.brandTeal,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '自定义名称 / 连线',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: c.textSecondary),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -168,9 +361,9 @@ class QuorumFlowchartCanvas extends StatelessWidget {
     bool isParallelLane,
   ) {
     final meta = workflowNodeMeta(c, node.kind);
-    final selected = node.id == selectedNodeId;
-    final nr = nodeRuns.where((r) => r.nodeId == node.id).firstOrNull;
-    final isLive = nodeRuns.isNotEmpty;
+    final selected = node.id == widget.selectedNodeId;
+    final nr = widget.nodeRuns.where((r) => r.nodeId == node.id).firstOrNull;
+    final isLive = widget.nodeRuns.isNotEmpty;
 
     final st = nr?.status ?? (node.enabled ? 'pending' : 'skipped');
     final isRunning = isLive && st == 'running';
@@ -212,12 +405,12 @@ class QuorumFlowchartCanvas extends StatelessWidget {
 
     final subtitle = isLive && (nr?.verdict.isNotEmpty == true)
         ? nr!.verdict
-        : describeWorkflowNodeActors(node, team);
+        : describeWorkflowNodeActors(node, widget.team);
 
     return Opacity(
       opacity: node.enabled ? 1.0 : 0.48,
       child: QuorumPressable(
-        onTap: () => onSelectNode(node),
+        onTap: () => widget.onSelectNode(node),
         scaleDown: 0.985,
         child: AnimatedContainer(
           duration: QuorumMotion.fast,
@@ -404,11 +597,11 @@ class QuorumFlowchartCanvas extends StatelessWidget {
                                 : const SizedBox.shrink(),
                   ),
                   const SizedBox(width: 4),
-                  if (editable && onAddParallelBranch != null)
+                  if (widget.editable && widget.onAddParallelBranch != null)
                     Tooltip(
                       message: '在同列添加一个并行分支节点（同步执行）',
                       child: GestureDetector(
-                        onTap: () => onAddParallelBranch!(node),
+                        onTap: () => widget.onAddParallelBranch!(node),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1.5),
@@ -427,12 +620,12 @@ class QuorumFlowchartCanvas extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (editable && onAddDownstream != null) ...[
+                  if (widget.editable && widget.onAddDownstream != null) ...[
                     const SizedBox(width: 4),
                     Tooltip(
                       message: '在右侧追加一个下游连接节点',
                       child: GestureDetector(
-                        onTap: () => onAddDownstream!(node),
+                        onTap: () => widget.onAddDownstream!(node),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1.5),
@@ -462,6 +655,38 @@ class QuorumFlowchartCanvas extends StatelessWidget {
   }
 }
 
+class _DashedRRectPainter extends CustomPainter {
+  _DashedRRectPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.3
+      ..style = PaintingStyle.stroke;
+    for (final metric in path.computeMetrics()) {
+      double d = 0;
+      while (d < metric.length) {
+        final next = math.min(d + 5, metric.length);
+        canvas.drawPath(metric.extractPath(d, next), paint);
+        d += 9;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
 class _FlowchartEdgePainter extends CustomPainter {
   _FlowchartEdgePainter({
     required this.nodes,
@@ -472,6 +697,9 @@ class _FlowchartEdgePainter extends CustomPainter {
     required this.activeColor,
     required this.loopColor,
     required this.bottomRailY,
+    this.ghostRect,
+    this.leafIds = const [],
+    this.flowPhase = -1,
   });
 
   final List<WishWorkflowNode> nodes;
@@ -482,6 +710,9 @@ class _FlowchartEdgePainter extends CustomPainter {
   final Color activeColor;
   final Color loopColor;
   final double bottomRailY;
+  final Rect? ghostRect;
+  final List<String> leafIds;
+  final double flowPhase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -494,8 +725,8 @@ class _FlowchartEdgePainter extends CustomPainter {
       for (final upId in deps[n.id] ?? const <String>[]) {
         final src = rects[upId];
         if (src == null) continue;
-        final isActive = statusById[upId] == 'passed' ||
-            statusById[n.id] == 'running';
+        final isRunningEdge = statusById[n.id] == 'running';
+        final isActive = statusById[upId] == 'passed' || isRunningEdge;
         final paint = Paint()
           ..color = isActive ? activeColor : lineColor
           ..strokeWidth = isActive ? 1.8 : 1.35
@@ -517,6 +748,26 @@ class _FlowchartEdgePainter extends CustomPainter {
           );
         canvas.drawPath(path, paint);
 
+        // Animated traveling pulse bead along edges feeding into a live running node
+        if (isRunningEdge && flowPhase >= 0) {
+          for (final metric in path.computeMetrics()) {
+            final t = (flowPhase % 1.0) * metric.length;
+            final tangent = metric.getTangentForOffset(t);
+            if (tangent != null) {
+              canvas.drawCircle(
+                tangent.position,
+                4.8,
+                Paint()..color = activeColor.withValues(alpha: 0.22),
+              );
+              canvas.drawCircle(
+                tangent.position,
+                2.5,
+                Paint()..color = activeColor,
+              );
+            }
+          }
+        }
+
         // Crisp directional arrowhead
         final arrow = Path()
           ..moveTo(end.dx, end.dy)
@@ -529,6 +780,39 @@ class _FlowchartEdgePainter extends CustomPainter {
             ..color = isActive ? activeColor : lineColor
             ..style = PaintingStyle.fill,
         );
+      }
+    }
+
+    // 1.5 Subtle dashed connectors from leaf nodes into the interactive `+ 新增节点` ghost card
+    if (ghostRect != null) {
+      final gp = Paint()
+        ..color = lineColor.withValues(alpha: 0.55)
+        ..strokeWidth = 1.2
+        ..style = PaintingStyle.stroke;
+      for (final leafId in leafIds) {
+        final src = rects[leafId];
+        if (src == null) continue;
+        final start = Offset(src.right, src.center.dy);
+        final end = Offset(ghostRect!.left, ghostRect!.center.dy);
+        final midDx = math.max(22.0, (end.dx - start.dx) * 0.5);
+        final path = Path()
+          ..moveTo(start.dx, start.dy)
+          ..cubicTo(
+            start.dx + midDx,
+            start.dy,
+            end.dx - midDx,
+            end.dy,
+            end.dx,
+            end.dy,
+          );
+        for (final metric in path.computeMetrics()) {
+          double d = 0;
+          while (d < metric.length) {
+            final next = math.min(d + 4, metric.length);
+            canvas.drawPath(metric.extractPath(d, next), gp);
+            d += 8;
+          }
+        }
       }
     }
 

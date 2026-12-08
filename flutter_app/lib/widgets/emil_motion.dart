@@ -1677,6 +1677,207 @@ class QuorumMarkdownView extends StatelessWidget {
   }
 }
 
+/// Refined GPU-composited Thinking Indicator for live AI turns.
+/// Combines a staggered 3-dot harmonic wave (transform + opacity only),
+/// a subtle linear text shimmer sweep, and a tabular elapsed timer (zero extra Timers).
+/// Automatically degrades to a calm static indicator when reduced motion is active.
+class QuorumThinkingIndicator extends StatefulWidget {
+  const QuorumThinkingIndicator({
+    super.key,
+    this.label = '正在深度思考并组织输出...',
+    this.compact = false,
+  });
+
+  final String label;
+  final bool compact;
+
+  @override
+  State<QuorumThinkingIndicator> createState() =>
+      _QuorumThinkingIndicatorState();
+}
+
+class _QuorumThinkingIndicatorState extends State<QuorumThinkingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final DateTime _startedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _startedAt = DateTime.now();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.qc;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    if (reduce) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.compact ? 9 : 12,
+          vertical: widget.compact ? 5 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: c.brandTealSoft.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(QuorumRadius.sm),
+          border: Border.all(color: c.brandTeal.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: c.brandTeal,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: widget.compact ? 11.6 : 12.2,
+                  fontWeight: FontWeight.w500,
+                  color: c.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+        final elapsedSec =
+            DateTime.now().difference(_startedAt).inMilliseconds / 1000.0;
+        final sweepCenter = -0.35 + t * 1.70;
+
+        return Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.compact ? 10 : 12,
+            vertical: widget.compact ? 6 : 8,
+          ),
+          decoration: BoxDecoration(
+            color: c.brandTealSoft.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(QuorumRadius.sm),
+            border: Border.all(
+              color: c.brandTeal.withValues(
+                alpha: 0.20 + 0.16 * (0.5 + 0.5 * math.sin(t * 2 * math.pi)),
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 3 staggered harmonic dots (GPU Transform + Opacity only)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(3, (i) {
+                  final wave = math.sin((t * 2 * math.pi) - (i * 0.95));
+                  final dy = -2.2 * wave;
+                  final scale = 0.86 + 0.22 * (0.5 + 0.5 * wave);
+                  final opacity = 0.36 + 0.64 * (0.5 + 0.5 * wave);
+                  return Padding(
+                    padding: EdgeInsets.only(right: i < 2 ? 4 : 0),
+                    child: Transform.translate(
+                      offset: Offset(0, dy),
+                      child: Transform.scale(
+                        scale: scale,
+                        child: Opacity(
+                          opacity: opacity,
+                          child: Container(
+                            width: 5.5,
+                            height: 5.5,
+                            decoration: BoxDecoration(
+                              color: c.brandTeal,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+              const SizedBox(width: 9),
+              // Subtle linear shimmer across thinking label
+              Flexible(
+                child: ShaderMask(
+                  blendMode: BlendMode.srcIn,
+                  shaderCallback: (bounds) => LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    stops: [
+                      (sweepCenter - 0.28).clamp(0.0, 1.0),
+                      sweepCenter.clamp(0.0, 1.0),
+                      (sweepCenter + 0.28).clamp(0.0, 1.0),
+                    ],
+                    colors: [
+                      c.textSecondary,
+                      c.brandTeal,
+                      c.textSecondary,
+                    ],
+                  ).createShader(bounds),
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: widget.compact ? 11.6 : 12.2,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              if (elapsedSec >= 0.5) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '${elapsedSec.toStringAsFixed(1)}s',
+                  style: kMonoStyle.copyWith(
+                    fontSize: 10.6,
+                    color: c.brandTeal.withValues(alpha: 0.85),
+                    fontFeatures: kTabularNums,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 Color parseHexColor(String hex, Color fallback) {
   final clean = hex.replaceAll('#', '').trim();
   if (clean.length == 6) {

@@ -7,17 +7,42 @@ import '../widgets/emil_motion.dart';
 import '../widgets/flowchart_canvas.dart';
 import 'connections_screen.dart';
 
-/// Unified Quorum Settings Center:
-/// Houses ALL configuration cleanly away from the daily one-sentence Workbench:
-/// 1. 工作流编排 (Visual Free-Form Workflow Canvas + Node Inspector)
-/// 2. 角色与团队 (1 Leader + N Workers, Engine/Model/Effort/Plugins/Contracts)
-/// 3. 本地 CLI (Local Agent CLIs, Quotas, Official Plugins)
-/// 4. 模型 API (Cloud/Local HTTP Model APIs & Key Configuration)
-/// 5. 常规与外观 (Theme, Delivery Mode, Project Defaults)
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.store});
+/// Standalone full-width Visual Flowchart & Node Studio (top-level rail tab under Workbench).
+class WorkflowStudioScreen extends StatelessWidget {
+  const WorkflowStudioScreen({super.key, required this.store});
 
   final QuorumStore store;
+
+  @override
+  Widget build(BuildContext context) =>
+      SettingsScreen(store: store, standaloneSection: 'workflow');
+}
+
+/// Standalone full-width Visual Teams Studio (top-level rail tab under Workbench).
+class TeamStudioScreen extends StatelessWidget {
+  const TeamStudioScreen({super.key, required this.store});
+
+  final QuorumStore store;
+
+  @override
+  Widget build(BuildContext context) =>
+      SettingsScreen(store: store, standaloneSection: 'team');
+}
+
+/// Unified Quorum Settings Center (Infrastructure & Preferences):
+/// 1. 本地 CLI (Local Agent CLIs, Quotas, Official Plugins)
+/// 2. 模型 API (Cloud/Local HTTP Model APIs & Key Configuration)
+/// 3. 常规与外观 (Theme, Delivery Mode, Project Defaults)
+/// Also powers full-width [WorkflowStudioScreen] & [TeamStudioScreen] when `standaloneSection` is set.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.store,
+    this.standaloneSection,
+  });
+
+  final QuorumStore store;
+  final String? standaloneSection; // null | 'workflow' | 'team'
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -29,6 +54,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final s = widget.store;
     final c = context.qc;
     final proj = s.activeProject;
+
+    // Dedicated full-width studio mode when mounted directly under Workbench on the left rail
+    if (widget.standaloneSection == 'workflow' ||
+        widget.standaloneSection == 'team') {
+      final isWorkflow = widget.standaloneSection == 'workflow';
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
+            decoration: BoxDecoration(
+              color: c.bgSurface,
+              border: Border(bottom: BorderSide(color: c.border)),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Icon(
+                      isWorkflow
+                          ? Icons.account_tree_outlined
+                          : Icons.groups_outlined,
+                      size: 16,
+                      color: c.brandTeal,
+                    ),
+                    Text(
+                      isWorkflow ? '工作流编排画布' : '独立团队库与角色编制',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    if (proj != null)
+                      QuorumPill(label: proj.name, icon: Icons.folder_outlined),
+                  ],
+                ),
+                if (proj != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      QuorumStatusDot(
+                        color: s.savingProjectConfig ? c.warning : c.success,
+                        pulse: s.savingProjectConfig,
+                        size: 6,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        s.savingProjectConfig ? '正在同步到项目...' : '修改自动同步至当前项目',
+                        style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: isWorkflow
+                ? _buildWorkflowTab(context, c, s)
+                : _buildTeamTab(context, c, s),
+          ),
+        ],
+      );
+    }
+
     final cliUsable = s.usableCliProviders.length;
     final cliInstalled = s.installedCliProviders.length;
     final apiUsable = s.usableHttpProviders.length;
@@ -40,18 +136,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       String label,
       String? badge,
     })>[
-      (
-        tab: SettingsTab.workflow,
-        icon: Icons.account_tree_outlined,
-        label: '工作流编排',
-        badge: '${s.buildDraftNodes.where((n) => n.enabled).length}',
-      ),
-      (
-        tab: SettingsTab.team,
-        icon: Icons.groups_outlined,
-        label: '角色与团队',
-        badge: '${s.buildDraftTeam.length}',
-      ),
       (
         tab: SettingsTab.cli,
         icon: Icons.terminal_rounded,
@@ -295,8 +379,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return KeyedSubtree(
       key: ValueKey(s.activeSettingsTab),
       child: switch (s.activeSettingsTab) {
-        SettingsTab.workflow => _buildWorkflowTab(context, c, s),
-        SettingsTab.team => _buildTeamTab(context, c, s),
         SettingsTab.cli =>
           ConnectionsScreen(store: s, embeddedSection: 'cli'),
         SettingsTab.api =>
@@ -364,10 +446,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 40),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
+          constraints: const BoxConstraints(maxWidth: 1240),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -385,7 +467,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 3),
                       Text(
-                        '支持「Leader 自主规划」与「自建并保存多套固定工作流」双模式；同节点可多人协作，圆桌可暂停审阅。',
+                        '自由增删节点、切换节点类型、编排前后端同步并行分支与颗粒度，支持「Leader 自主规划」与「自建固定流程」双模式。',
                         style: TextStyle(fontSize: 12, color: c.textSecondary),
                       ),
                     ],
@@ -403,7 +485,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Saved Workflow Library Bar
+              // Saved Workflow Library Bar + Prominent Free Custom Node Creator
               Container(
                 width: double.infinity,
                 padding:
@@ -413,104 +495,130 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   borderRadius: BorderRadius.circular(QuorumRadius.md),
                   border: Border.all(color: c.border),
                 ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        QuorumSelect<String>(
-                          value: templateKey,
-                          prefixLabel: '当前模板',
-                          popoverWidth: 270,
-                          options: templateOpts,
-                          onChanged: (v) {
-                            if (v.startsWith('saved:')) {
-                              final id = v.substring(6);
-                              final match = s.savedWishWorkflows
-                                  .where((x) => x.id == id)
-                                  .firstOrNull;
-                              if (match != null) s.selectSavedWorkflow(match);
-                            } else if (v.startsWith('preset:')) {
-                              s.loadWorkflowPreset(v.substring(7));
-                            }
-                          },
-                        ),
-                        QuorumSelect<String>(
-                          value: '',
-                          placeholder: '+ 添加节点',
-                          width: 118,
-                          popoverWidth: 230,
-                          options: const [
-                            QuorumSelectOption(
-                              value: 'roundtable',
-                              label: '圆桌共议节点',
-                              subtitle: '多角色观点交锋、技术选型与原型设计',
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            QuorumSelect<String>(
+                              value: templateKey,
+                              prefixLabel: '当前模板',
+                              popoverWidth: 270,
+                              options: templateOpts,
+                              onChanged: (v) {
+                                if (v.startsWith('saved:')) {
+                                  final id = v.substring(6);
+                                  final match = s.savedWishWorkflows
+                                      .where((x) => x.id == id)
+                                      .firstOrNull;
+                                  if (match != null) {
+                                    s.selectSavedWorkflow(match);
+                                  }
+                                } else if (v.startsWith('preset:')) {
+                                  s.loadWorkflowPreset(v.substring(7));
+                                }
+                              },
                             ),
-                            QuorumSelectOption(
-                              value: 'leader_plan',
-                              label: 'Leader 拆解派工',
-                              subtitle: '整理共识、拆解模块并编写 Worker 专属提示词',
+                            QuorumButton(
+                              label: '+ 新建自定义节点',
+                              icon: Icons.add_box_outlined,
+                              compact: true,
+                              style: QuorumButtonStyle.primary,
+                              onTap: () => _openCreateNodeDialog(context, s),
                             ),
-                            QuorumSelectOption(
-                              value: 'parallel_dev',
-                              label: '并行模块开发',
-                              subtitle: '按依赖图并发调度 Workers 写代码',
-                            ),
-                            QuorumSelectOption(
-                              value: 'agent_step',
-                              label: '专员/多人协作节点',
-                              subtitle: '单人或多人同节点接力完成原型/开发/联调',
-                            ),
-                            QuorumSelectOption(
-                              value: 'verify_gate',
-                              label: '质量检验与回环',
-                              subtitle: '静态+命令+AI评分，不通过自动打回修改',
-                            ),
-                            QuorumSelectOption(
-                              value: 'human_gate',
-                              label: '人工审阅闸门',
-                              subtitle: '暂停交由人工审核放行或打回重做',
+                            QuorumButton(
+                              label: '空白画布',
+                              icon: Icons.note_add_outlined,
+                              compact: true,
+                              style: QuorumButtonStyle.ghost,
+                              tooltip: '清空当前模板，从 1 个起始节点完全自由搭流程图',
+                              onTap: s.resetBlankWorkflow,
                             ),
                           ],
-                          onChanged: (kind) {
-                            if (kind.isNotEmpty) s.addWorkflowNode(kind);
-                          },
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (activeSaved != null) ...[
+                              QuorumButton(
+                                label: '保存修改',
+                                icon: Icons.save_outlined,
+                                compact: true,
+                                style: QuorumButtonStyle.secondary,
+                                onTap: s.updateActiveSavedWorkflow,
+                              ),
+                              QuorumButton(
+                                label: '删除模板',
+                                icon: Icons.delete_outline_rounded,
+                                compact: true,
+                                style: QuorumButtonStyle.danger,
+                                onTap: () =>
+                                    s.deleteSavedWorkflow(activeSaved.id),
+                              ),
+                            ],
+                            QuorumButton(
+                              label: '另存为新工作流',
+                              icon: Icons.bookmark_add_outlined,
+                              compact: true,
+                              style: QuorumButtonStyle.secondary,
+                              onTap: () => _openSaveWorkflowDialog(context, s),
+                            ),
+                          ],
                         ),
                       ],
                     ),
+                    const SizedBox(height: 9),
+                    Divider(height: 1, color: c.border),
+                    const SizedBox(height: 8),
+                    // 1-Click Direct Node Palette Strip (zero hidden dropdown!)
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (activeSaved != null) ...[
-                          QuorumButton(
-                            label: '保存修改',
-                            icon: Icons.save_outlined,
-                            compact: true,
-                            style: QuorumButtonStyle.secondary,
-                            onTap: s.updateActiveSavedWorkflow,
+                        Text(
+                          '快速添加节点：',
+                          style: TextStyle(
+                            fontSize: 11.4,
+                            fontWeight: FontWeight.w600,
+                            color: c.textSecondary,
                           ),
-                          QuorumButton(
-                            label: '删除模板',
-                            icon: Icons.delete_outline_rounded,
-                            compact: true,
-                            style: QuorumButtonStyle.danger,
-                            onTap: () => s.deleteSavedWorkflow(activeSaved.id),
-                          ),
-                        ],
-                        QuorumButton(
-                          label: '另存为新工作流',
-                          icon: Icons.bookmark_add_outlined,
-                          compact: true,
-                          style: QuorumButtonStyle.primary,
-                          onTap: () => _openSaveWorkflowDialog(context, s),
+                        ),
+                        _quickNodeChip(c, '+ 专员协作', Icons.smart_toy_outlined,
+                            () => s.addWorkflowNode('agent_step')),
+                        _quickNodeChip(c, '+ 圆桌共议', Icons.forum_outlined,
+                            () => s.addWorkflowNode('roundtable')),
+                        _quickNodeChip(c, '+ Leader 派工', Icons.hub_outlined,
+                            () => s.addWorkflowNode('leader_plan')),
+                        _quickNodeChip(
+                            c,
+                            '+ 并行开发',
+                            Icons.developer_board_outlined,
+                            () => s.addWorkflowNode('parallel_dev')),
+                        _quickNodeChip(c, '+ 质量检验', Icons.verified_outlined,
+                            () => s.addWorkflowNode('verify_gate')),
+                        _quickNodeChip(
+                            c,
+                            '+ 人工闸门',
+                            Icons.pan_tool_alt_outlined,
+                            () => s.addWorkflowNode('human_gate')),
+                        _quickNodeChip(
+                          c,
+                          '+ 独立并行起点',
+                          Icons.play_arrow_rounded,
+                          () => s.addWorkflowNode('agent_step', asRoot: true),
+                          highlight: true,
                         ),
                       ],
                     ),
@@ -532,17 +640,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                       child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
                         spacing: 8,
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          QuorumPill(
-                              label: '$enabledCount/${nodes.length} 节点已启用'),
-                          Text(
-                            '点击节点右上「+并行」可同列创建前后端同步分支；点击节点卡片可在下方调整连线、颗粒度与 Leader 提示词',
-                            style: TextStyle(
-                                fontSize: 11.4, color: c.textMuted),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              QuorumPill(
+                                  label: '$enabledCount/${nodes.length} 节点已启用'),
+                              Text(
+                                '可点击画布右侧「+ 新增节点」或卡片内「+并行 / +后续」自由扩建流程图；选中任意节点在下方精调连线、类型与提示词',
+                                style: TextStyle(
+                                    fontSize: 11.4, color: c.textMuted),
+                              ),
+                            ],
                           ),
+                          if (s.buildWorkflowMode == 'leader_auto')
+                            QuorumPressable(
+                              onTap: () =>
+                                  s.setBuildWorkflowMode('user_defined'),
+                              child: QuorumPill(
+                                label: '当前为 Leader 自主规划 · 点击切为运行此自定义图 →',
+                                bg: c.brandTealSoft,
+                                fg: c.brandTeal,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -561,6 +687,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                         onAddParallelBranch: s.addParallelBranchNode,
                         onAddDownstream: (n) => s.addDownstreamNode(n),
+                        onAddNewNode: () => _openCreateNodeDialog(context, s),
                       ),
                     ),
                     if (selectedNode != null) ...[
@@ -625,10 +752,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   QuorumPill(
-                    label:
-                        '节点 0${idx + 1} · ${workflowNodeMeta(c, node.kind).shortLabel}',
+                    label: '节点 0${idx + 1}',
                     bg: workflowNodeMeta(c, node.kind).soft,
                     fg: workflowNodeMeta(c, node.kind).color,
+                  ),
+                  QuorumSelect<String>(
+                    value: node.kind,
+                    prefixLabel: '类型',
+                    popoverWidth: 230,
+                    options: const [
+                      QuorumSelectOption(
+                          value: 'agent_step',
+                          label: '专员/多人协作',
+                          subtitle: '单人或多人同节点开发、设计、联调'),
+                      QuorumSelectOption(
+                          value: 'roundtable',
+                          label: '圆桌共议',
+                          subtitle: '多角色观点交锋、选型与原型评审'),
+                      QuorumSelectOption(
+                          value: 'leader_plan',
+                          label: 'Leader 拆解派工',
+                          subtitle: '拆解模块并手写 Worker 提示词'),
+                      QuorumSelectOption(
+                          value: 'parallel_dev',
+                          label: '并行模块开发',
+                          subtitle: '按派工单并行调度多位成员落盘代码'),
+                      QuorumSelectOption(
+                          value: 'verify_gate',
+                          label: '质量检验与回环',
+                          subtitle: '静态+构建+AI评分，不达标打回重做'),
+                      QuorumSelectOption(
+                          value: 'human_gate',
+                          label: '人工审阅闸门',
+                          subtitle: '暂停交由人工审阅放行或打回'),
+                    ],
+                    onChanged: (k) => s.changeWorkflowNodeKind(node, k),
                   ),
                   SizedBox(
                     width: 185,
@@ -663,6 +821,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               Wrap(
                 spacing: 4,
+                runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   QuorumButton(
@@ -671,6 +830,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     compact: true,
                     style: QuorumButtonStyle.secondary,
                     onTap: () => s.addParallelBranchNode(node),
+                  ),
+                  QuorumButton(
+                    label: '+ 下游节点',
+                    icon: Icons.arrow_right_alt_rounded,
+                    compact: true,
+                    style: QuorumButtonStyle.secondary,
+                    onTap: () => s.addDownstreamNode(node),
+                  ),
+                  QuorumButton(
+                    label: '复制',
+                    icon: Icons.copy_outlined,
+                    compact: true,
+                    style: QuorumButtonStyle.ghost,
+                    onTap: () => s.duplicateWorkflowNode(node),
                   ),
                   QuorumButton(
                     label: '左移',
@@ -725,9 +898,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             fontSize: 11.4,
                             fontWeight: FontWeight.w600,
                             color: c.textSecondary)),
-                    if (s.buildDraftNodes.length <= 1)
-                      QuorumPill(label: '起始节点')
-                    else
+                    QuorumPressable(
+                      onTap: () => s.clearNodeDependencies(node),
+                      child: QuorumPill(
+                        label: node.dependsOn.isEmpty ? '✓ 起点节点（无上游）' : '设为起点',
+                        icon: Icons.flag_outlined,
+                        bg: node.dependsOn.isEmpty
+                            ? c.accentSoft
+                            : c.bgSurface,
+                        fg: node.dependsOn.isEmpty
+                            ? c.accent
+                            : c.textSecondary,
+                      ),
+                    ),
+                    if (s.buildDraftNodes.length > 1)
                       for (final up in s.buildDraftNodes)
                         if (up.id != node.id)
                           QuorumPressable(
@@ -1295,10 +1479,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final activeTeam = s.activeSavedTeam;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 40),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
+          constraints: const BoxConstraints(maxWidth: 1140),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2196,6 +2380,347 @@ class _SettingsScreenState extends State<SettingsScreen> {
           borderSide: BorderSide(color: c.border),
         ),
       );
+
+  Widget _quickNodeChip(
+    QuorumColors c,
+    String label,
+    IconData icon,
+    VoidCallback onTap, {
+    bool highlight = false,
+  }) {
+    return QuorumPressable(
+      onTap: onTap,
+      scaleDown: 0.965,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: highlight ? c.brandTealSoft : c.bgApp,
+          borderRadius: BorderRadius.circular(QuorumRadius.sm),
+          border: Border.all(
+            color: highlight
+                ? c.brandTeal.withValues(alpha: 0.45)
+                : c.borderStrong,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon,
+                size: 13, color: highlight ? c.brandTeal : c.textSecondary),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.4,
+                fontWeight: FontWeight.w500,
+                color: highlight ? c.brandTeal : c.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCreateNodeDialog(
+      BuildContext context, QuorumStore s) async {
+    final nameCtrl = TextEditingController();
+    final promptCtrl = TextEditingController();
+    String kind = 'agent_step';
+    String granularity = 'standard';
+    bool leaderAutoPrompt = true;
+
+    final selectedNode = s.buildDraftNodes
+            .where((n) => n.id == s.selectedDraftNodeId)
+            .firstOrNull ??
+        (s.buildDraftNodes.isNotEmpty ? s.buildDraftNodes.last : null);
+    // Attach strategy: 'after' | 'parallel' | 'root' | 'custom'
+    String attachMode = selectedNode != null ? 'after' : 'root';
+    final customDeps = <String>{
+      if (selectedNode != null) selectedNode.id,
+    };
+    final defaultWorker = s.buildDraftTeam
+            .where((m) => !m.isLeader)
+            .firstOrNull
+            ?.roleKey ??
+        (s.buildDraftTeam.isNotEmpty ? s.buildDraftTeam.first.roleKey : 'coder');
+    final pickedRoles = <String>{defaultWorker};
+
+    await showQuorumDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final c = ctx.qc;
+        return StatefulBuilder(
+          builder: (ctx, setDlg) => Center(
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                width: 540,
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: c.bgSurface,
+                  borderRadius: BorderRadius.circular(QuorumRadius.lg),
+                  border: Border.all(color: c.borderStrong),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('新建自定义节点',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: c.textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '自由定义节点名称、类型、上下游连接（串行/并行/独立起点）、颗粒度与执行成员。',
+                        style:
+                            TextStyle(fontSize: 11.8, color: c.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      _dialogField(c, '节点名称（例如：前端页面开发、后端接口联调、安全审查）',
+                          nameCtrl,
+                          maxLines: 1),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          QuorumSelect<String>(
+                            value: kind,
+                            prefixLabel: '节点类型',
+                            popoverWidth: 230,
+                            options: const [
+                              QuorumSelectOption(
+                                  value: 'agent_step', label: '专员/多人协作'),
+                              QuorumSelectOption(
+                                  value: 'roundtable', label: '圆桌共议'),
+                              QuorumSelectOption(
+                                  value: 'leader_plan', label: 'Leader 拆解派工'),
+                              QuorumSelectOption(
+                                  value: 'parallel_dev', label: '并行模块开发'),
+                              QuorumSelectOption(
+                                  value: 'verify_gate', label: '质量检验与回环'),
+                              QuorumSelectOption(
+                                  value: 'human_gate', label: '人工审阅闸门'),
+                            ],
+                            onChanged: (v) => setDlg(() {
+                              kind = v;
+                              if (v == 'roundtable') {
+                                pickedRoles
+                                  ..clear()
+                                  ..addAll(
+                                      s.buildDraftTeam.map((m) => m.roleKey));
+                              }
+                            }),
+                          ),
+                          QuorumSegmentedControl<String>(
+                            value: granularity,
+                            compact: true,
+                            items: const [
+                              (value: 'coarse', label: '宏观阶段'),
+                              (value: 'standard', label: '标准模块'),
+                              (value: 'fine', label: '细粒度'),
+                            ],
+                            onChanged: (g) => setDlg(() => granularity = g),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('接入流程图位置',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: c.textSecondary)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (selectedNode != null) ...[
+                            _choiceChip(
+                              c,
+                              '接在「${selectedNode.name}」后',
+                              attachMode == 'after',
+                              () => setDlg(() => attachMode = 'after'),
+                            ),
+                            _choiceChip(
+                              c,
+                              '与「${selectedNode.name}」同步并行',
+                              attachMode == 'parallel',
+                              () => setDlg(() => attachMode = 'parallel'),
+                            ),
+                          ],
+                          _choiceChip(
+                            c,
+                            '独立起点（无上游）',
+                            attachMode == 'root',
+                            () => setDlg(() => attachMode = 'root'),
+                          ),
+                          if (s.buildDraftNodes.isNotEmpty)
+                            _choiceChip(
+                              c,
+                              '自由多选上游连线',
+                              attachMode == 'custom',
+                              () => setDlg(() => attachMode = 'custom'),
+                            ),
+                        ],
+                      ),
+                      if (attachMode == 'custom') ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final up in s.buildDraftNodes)
+                              QuorumPressable(
+                                onTap: () => setDlg(() {
+                                  if (customDeps.contains(up.id)) {
+                                    customDeps.remove(up.id);
+                                  } else {
+                                    customDeps.add(up.id);
+                                  }
+                                }),
+                                child: QuorumPill(
+                                  label: up.name,
+                                  icon: customDeps.contains(up.id)
+                                      ? Icons.link_rounded
+                                      : Icons.add_link_rounded,
+                                  bg: customDeps.contains(up.id)
+                                      ? c.brandTealSoft
+                                      : c.bgApp,
+                                  fg: customDeps.contains(up.id)
+                                      ? c.brandTeal
+                                      : c.textMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (s.buildDraftTeam.isNotEmpty &&
+                          kind != 'human_gate' &&
+                          kind != 'leader_plan') ...[
+                        const SizedBox(height: 10),
+                        Text('参与/负责成员（可多选同节点协作）',
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: c.textSecondary)),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final m in s.buildDraftTeam)
+                              QuorumPressable(
+                                onTap: () => setDlg(() {
+                                  if (pickedRoles.contains(m.roleKey)) {
+                                    if (pickedRoles.length > 1) {
+                                      pickedRoles.remove(m.roleKey);
+                                    }
+                                  } else {
+                                    pickedRoles.add(m.roleKey);
+                                  }
+                                }),
+                                child: QuorumPill(
+                                  label: m.roleTitle,
+                                  icon: pickedRoles.contains(m.roleKey)
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  bg: pickedRoles.contains(m.roleKey)
+                                      ? c.brandTealSoft
+                                      : c.bgApp,
+                                  fg: pickedRoles.contains(m.roleKey)
+                                      ? c.brandTeal
+                                      : c.textMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (kind != 'human_gate' && kind != 'leader_plan') ...[
+                        const SizedBox(height: 10),
+                        _boolChip(
+                          c,
+                          label: '留空提示词时由 Leader 自动撰写本节点专属提示词',
+                          value: leaderAutoPrompt,
+                          onToggle: () => setDlg(
+                              () => leaderAutoPrompt = !leaderAutoPrompt),
+                        ),
+                        const SizedBox(height: 8),
+                        _dialogField(
+                            c, '节点专属提示词 / 指令（可选，留空由 Leader 自动撰写）', promptCtrl,
+                            maxLines: 3),
+                      ],
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          QuorumButton(
+                            label: '取消',
+                            compact: true,
+                            onTap: () => Navigator.of(ctx).pop(),
+                          ),
+                          const SizedBox(width: 8),
+                          QuorumButton(
+                            label: '添加到画布',
+                            icon: Icons.add_rounded,
+                            style: QuorumButtonStyle.primary,
+                            compact: true,
+                            onTap: () {
+                              final deps = switch (attachMode) {
+                                'after' when selectedNode != null => [
+                                    selectedNode.id
+                                  ],
+                                'parallel' when selectedNode != null =>
+                                  List<String>.from(selectedNode.dependsOn),
+                                'custom' => customDeps.toList(),
+                                _ => <String>[],
+                              };
+                              s.addCustomWorkflowNode(
+                                name: nameCtrl.text,
+                                kind: kind,
+                                dependsOn: deps,
+                                granularity: granularity,
+                                participantRoles: pickedRoles.toList(),
+                                assigneeRole: pickedRoles.isNotEmpty
+                                    ? pickedRoles.first
+                                    : '',
+                                workerPrompt: promptCtrl.text,
+                                leaderAuthoredPrompt: leaderAutoPrompt,
+                              );
+                              Navigator.of(ctx).pop();
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    nameCtrl.dispose();
+    promptCtrl.dispose();
+  }
+
+  Widget _choiceChip(
+      QuorumColors c, String label, bool selected, VoidCallback onTap) {
+    return QuorumPressable(
+      onTap: onTap,
+      child: QuorumPill(
+        label: label,
+        bg: selected ? c.brandTealSoft : c.bgApp,
+        fg: selected ? c.brandTeal : c.textSecondary,
+      ),
+    );
+  }
 
   Future<void> _openSaveTeamDialog(BuildContext context, QuorumStore s) async {
     final nextNum = s.savedTeams.length + 1;

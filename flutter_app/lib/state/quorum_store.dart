@@ -11,9 +11,9 @@ import '../services/window_bridge.dart';
 import '../theme/quorum_theme.dart';
 import '../widgets/emil_motion.dart';
 
-enum QuorumNav { workbench, settings }
+enum QuorumNav { workbench, workflow, team, settings }
 
-enum SettingsTab { workflow, team, cli, api, general }
+enum SettingsTab { cli, api, general }
 
 enum FleetFilter { all, active, attention }
 
@@ -53,7 +53,7 @@ class QuorumStore extends ChangeNotifier {
 
   // Navigation & layout
   QuorumNav activeNav = QuorumNav.workbench;
-  SettingsTab activeSettingsTab = SettingsTab.workflow;
+  SettingsTab activeSettingsTab = SettingsTab.cli;
   Timer? _autoSaveTimer;
   bool savingProjectConfig = false;
   bool projectConfigSaved = false;
@@ -207,6 +207,16 @@ class QuorumStore extends ChangeNotifier {
       }
     }
     scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  void openWorkflow() {
+    activeNav = QuorumNav.workflow;
+    notifyListeners();
+  }
+
+  void openTeam() {
+    activeNav = QuorumNav.team;
     notifyListeners();
   }
 
@@ -1253,16 +1263,259 @@ class QuorumStore extends ChangeNotifier {
     }
   }
 
+  /// Cycle check: returns true if making `nodeId` depend on `upstreamId` would form a cycle.
+  bool _wouldCreateCycle(String nodeId, String upstreamId) {
+    if (nodeId == upstreamId) return true;
+    final byId = {for (final n in buildDraftNodes) n.id: n};
+    final visited = <String>{};
+    final stack = <String>[upstreamId];
+    while (stack.isNotEmpty) {
+      final cur = stack.removeLast();
+      if (cur == nodeId) return true;
+      if (!visited.add(cur)) continue;
+      final n = byId[cur];
+      if (n != null) {
+        stack.addAll(n.dependsOn);
+      }
+    }
+    return false;
+  }
+
   void toggleNodeDependency(WishWorkflowNode node, String upstreamId) {
     if (upstreamId == node.id) return;
     _materializeExplicitDepsIfLinear();
     if (node.dependsOn.contains(upstreamId)) {
       node.dependsOn.remove(upstreamId);
     } else {
+      if (_wouldCreateCycle(node.id, upstreamId)) {
+        showToast('无法连接该上游', '会产生循环依赖（需要打回重做请在检验/人工节点配置「不通过跳转」）', 'warning');
+        return;
+      }
       node.dependsOn.add(upstreamId);
     }
     scheduleSaveProjectConfig();
     notifyListeners();
+  }
+
+  /// Frees a node into an independent parallel root/start node (zero upstream dependencies).
+  void clearNodeDependencies(WishWorkflowNode node) {
+    _materializeExplicitDepsIfLinear();
+    node.dependsOn = [];
+    scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  /// Freely switches a node's execution kind in-place while preserving name, wiring, and granularity.
+  void changeWorkflowNodeKind(WishWorkflowNode node, String newKind) {
+    if (node.kind == newKind) return;
+    final leaderKey = buildDraftTeam
+            .where((m) => m.isLeader)
+            .firstOrNull
+            ?.roleKey ??
+        (buildDraftTeam.isNotEmpty ? buildDraftTeam.first.roleKey : 'pm');
+    final workerKeys = buildDraftTeam
+        .where((m) => !m.isLeader)
+        .map((m) => m.roleKey)
+        .toList();
+    final qaKey = buildDraftTeam
+            .where((m) => m.roleKey == 'qa')
+            .firstOrNull
+            ?.roleKey ??
+        leaderKey;
+    final coderKey = buildDraftTeam
+            .where((m) => m.roleKey == 'coder' || m.roleKey == 'dev')
+            .firstOrNull
+            ?.roleKey ??
+        (workerKeys.isNotEmpty ? workerKeys.first : leaderKey);
+
+    node.kind = newKind;
+    switch (newKind) {
+      case 'roundtable':
+        if (node.participantRoles.isEmpty) {
+          node.participantRoles = buildDraftTeam.map((m) => m.roleKey).toList();
+        }
+        if (node.synthesizerRole.isEmpty) node.synthesizerRole = leaderKey;
+        node.permissionMode = 'read-only';
+      case 'leader_plan':
+        node.assigneeRole = leaderKey;
+        node.permissionMode = 'read-only';
+      case 'parallel_dev':
+        if (node.participantRoles.isEmpty) {
+          node.participantRoles =
+              workerKeys.isNotEmpty ? workerKeys : [leaderKey];
+        }
+        node.permissionMode = 'workspace-write';
+      case 'verify_gate':
+        if (node.assigneeRole.isEmpty) node.assigneeRole = qaKey;
+        if (node.fixRole.isEmpty) node.fixRole = coderKey;
+        node.permissionMode = 'read-only';
+      case 'human_gate':
+        node.leaderAuthoredPrompt = false;
+        node.permissionMode = 'read-only';
+      default: // agent_step
+        if (node.participantRoles.isEmpty) {
+          node.participantRoles = [
+            node.assigneeRole.isNotEmpty ? node.assigneeRole : coderKey,
+          ];
+        }
+        if (node.assigneeRole.isEmpty) {
+          node.assigneeRole = node.participantRoles.first;
+        }
+        node.permissionMode = 'workspace-write';
+    }
+    scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  /// Duplicates an existing node right beside it (as a parallel sibling sharing the same upstream!).
+  void duplicateWorkflowNode(WishWorkflowNode source) {
+    _materializeExplicitDepsIfLinear();
+    final seq = buildDraftNodes.length + 1;
+    final copy = source.copy();
+    copy.id = '${source.kind}_${DateTime.now().millisecondsSinceEpoch % 10000}_$seq';
+    copy.name = '${source.name} (副本)';
+    final idx = buildDraftNodes.indexWhere((n) => n.id == source.id);
+    if (idx >= 0) {
+      buildDraftNodes.insert(idx + 1, copy);
+    } else {
+      buildDraftNodes.add(copy);
+    }
+    selectedDraftNodeId = copy.id;
+    scheduleSaveProjectConfig();
+    showToast('已复制节点', copy.name, 'success');
+    notifyListeners();
+  }
+
+  /// Starts a completely blank custom workflow canvas with a single editable starting node.
+  void resetBlankWorkflow() {
+    final leaderKey = buildDraftTeam
+            .where((m) => m.isLeader)
+            .firstOrNull
+            ?.roleKey ??
+        (buildDraftTeam.isNotEmpty ? buildDraftTeam.first.roleKey : 'pm');
+    final coderKey = buildDraftTeam
+            .where((m) => !m.isLeader)
+            .firstOrNull
+            ?.roleKey ??
+        leaderKey;
+    final id = 'start_${DateTime.now().millisecondsSinceEpoch % 10000}';
+    activeSavedWorkflowId = '';
+    buildWorkflowMode = 'user_defined';
+    buildDraftNodes = [
+      WishWorkflowNode(
+        id: id,
+        name: '起始节点',
+        kind: 'agent_step',
+        dependsOn: const [],
+        granularity: 'standard',
+        leaderAuthoredPrompt: true,
+        assigneeRole: coderKey,
+        participantRoles: [coderKey],
+        permissionMode: 'workspace-write',
+      ),
+    ];
+    selectedDraftNodeId = id;
+    scheduleSaveProjectConfig();
+    showToast('已切换为空白自定义画布', '可自由添加节点、设置并行分支与连线', 'info');
+    notifyListeners();
+  }
+
+  /// Fully free custom node creation (custom name, kind, upstream wiring, granularity, members, prompt).
+  WishWorkflowNode addCustomWorkflowNode({
+    required String name,
+    required String kind,
+    List<String> dependsOn = const [],
+    String granularity = 'standard',
+    List<String> participantRoles = const [],
+    String assigneeRole = '',
+    String workerPrompt = '',
+    bool leaderAuthoredPrompt = true,
+    String instruction = '',
+    String permissionMode = '',
+    bool pauseForReview = false,
+  }) {
+    _materializeExplicitDepsIfLinear();
+    final leaderKey = buildDraftTeam
+            .where((m) => m.isLeader)
+            .firstOrNull
+            ?.roleKey ??
+        (buildDraftTeam.isNotEmpty ? buildDraftTeam.first.roleKey : 'pm');
+    final workerKeys = buildDraftTeam
+        .where((m) => !m.isLeader)
+        .map((m) => m.roleKey)
+        .toList();
+    final qaKey = buildDraftTeam
+            .where((m) => m.roleKey == 'qa')
+            .firstOrNull
+            ?.roleKey ??
+        leaderKey;
+    final coderKey = buildDraftTeam
+            .where((m) => m.roleKey == 'coder' || m.roleKey == 'dev')
+            .firstOrNull
+            ?.roleKey ??
+        (workerKeys.isNotEmpty ? workerKeys.first : leaderKey);
+    final devNodeId = buildDraftNodes
+            .where((n) => n.kind == 'parallel_dev' || n.kind == 'agent_step')
+            .lastOrNull
+            ?.id ??
+        (buildDraftNodes.isNotEmpty ? buildDraftNodes.first.id : '');
+
+    final seq = buildDraftNodes.length + 1;
+    final id = '${kind}_${DateTime.now().millisecondsSinceEpoch % 10000}_$seq';
+    final cleanName = name.trim().isEmpty ? '自定义节点 #$seq' : name.trim();
+    final roles = participantRoles.isNotEmpty
+        ? List<String>.from(participantRoles)
+        : (kind == 'roundtable'
+            ? buildDraftTeam.map((m) => m.roleKey).toList()
+            : kind == 'parallel_dev'
+                ? (workerKeys.isNotEmpty ? workerKeys : [leaderKey])
+                : [assigneeRole.isNotEmpty ? assigneeRole : coderKey]);
+    final effAssignee = assigneeRole.isNotEmpty
+        ? assigneeRole
+        : (kind == 'leader_plan'
+            ? leaderKey
+            : kind == 'verify_gate'
+                ? qaKey
+                : roles.first);
+    final effPerm = permissionMode.isNotEmpty
+        ? permissionMode
+        : ((kind == 'agent_step' || kind == 'parallel_dev')
+            ? 'workspace-write'
+            : 'read-only');
+
+    final node = WishWorkflowNode(
+      id: id,
+      name: cleanName,
+      kind: kind,
+      dependsOn: List<String>.from(dependsOn),
+      granularity: granularity,
+      leaderAuthoredPrompt:
+          kind == 'human_gate' || kind == 'leader_plan' ? false : leaderAuthoredPrompt,
+      assigneeRole: effAssignee,
+      participantRoles: roles,
+      synthesizerRole: kind == 'roundtable' ? leaderKey : '',
+      consensusMode: kind == 'roundtable' ? 'single_pass' : 'single_pass',
+      maxRounds: kind == 'roundtable' ? 4 : 3,
+      pauseForReview: pauseForReview,
+      requireApproval: kind == 'leader_plan' ? !buildAutopilot : false,
+      runStaticChecks: kind == 'verify_gate',
+      useAiJudge: kind == 'verify_gate',
+      minScore: 85,
+      failStrategy: 'by_owner',
+      fixRole: coderKey,
+      gotoNodeId:
+          (kind == 'verify_gate' || kind == 'human_gate') ? devNodeId : '',
+      maxLoops: 2,
+      workerPrompt: workerPrompt.trim(),
+      instruction: instruction.trim(),
+      permissionMode: effPerm,
+    );
+    buildDraftNodes.add(node);
+    selectedDraftNodeId = node.id;
+    scheduleSaveProjectConfig();
+    showToast('已添加节点', node.name, 'success');
+    notifyListeners();
+    return node;
   }
 
   void setBuildWorkflowMode(String mode) {
@@ -1398,7 +1651,13 @@ class QuorumStore extends ChangeNotifier {
     }
   }
 
-  void addWorkflowNode(String kind) {
+  void addWorkflowNode(
+    String kind, {
+    bool asRoot = false,
+    String? afterNodeId,
+    String? customName,
+  }) {
+    _materializeExplicitDepsIfLinear();
     final leaderKey = buildDraftTeam
             .where((m) => m.isLeader)
             .firstOrNull
@@ -1424,15 +1683,27 @@ class QuorumStore extends ChangeNotifier {
             ?.id ??
         (buildDraftNodes.isNotEmpty ? buildDraftNodes.first.id : '');
 
-    final lastId = buildDraftNodes.isNotEmpty ? buildDraftNodes.last.id : '';
+    // Smart upstream attachment: root if requested, else explicit parent, else selected node or last node!
+    final attachId = asRoot
+        ? ''
+        : (afterNodeId != null &&
+                buildDraftNodes.any((n) => n.id == afterNodeId)
+            ? afterNodeId
+            : (selectedDraftNodeId.isNotEmpty &&
+                    buildDraftNodes.any((n) => n.id == selectedDraftNodeId)
+                ? selectedDraftNodeId
+                : (buildDraftNodes.isNotEmpty
+                    ? buildDraftNodes.last.id
+                    : '')));
+    final initDeps = attachId.isNotEmpty ? <String>[attachId] : <String>[];
     final seq = buildDraftNodes.length + 1;
     final id = '${kind}_${DateTime.now().millisecondsSinceEpoch % 10000}_$seq';
     final node = switch (kind) {
       'roundtable' => WishWorkflowNode(
           id: id,
-          name: '圆桌共议',
+          name: customName ?? '圆桌共议 #$seq',
           kind: 'roundtable',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'coarse',
           leaderAuthoredPrompt: true,
           participantRoles: buildDraftTeam.map((m) => m.roleKey).toList(),
@@ -1443,20 +1714,20 @@ class QuorumStore extends ChangeNotifier {
         ),
       'leader_plan' => WishWorkflowNode(
           id: id,
-          name: 'Leader 拆解派工',
+          name: customName ?? 'Leader 拆解派工',
           kind: 'leader_plan',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'coarse',
           leaderAuthoredPrompt: false,
           assigneeRole: leaderKey,
-          requireApproval: true,
+          requireApproval: !buildAutopilot,
           permissionMode: 'read-only',
         ),
       'parallel_dev' => WishWorkflowNode(
           id: id,
-          name: '并行模块开发',
+          name: customName ?? '并行模块开发',
           kind: 'parallel_dev',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'standard',
           leaderAuthoredPrompt: true,
           participantRoles: workerKeys.isNotEmpty ? workerKeys : [leaderKey],
@@ -1464,9 +1735,9 @@ class QuorumStore extends ChangeNotifier {
         ),
       'verify_gate' => WishWorkflowNode(
           id: id,
-          name: '质量检验与回环',
+          name: customName ?? '质量检验与回环',
           kind: 'verify_gate',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'standard',
           leaderAuthoredPrompt: true,
           assigneeRole: qaKey,
@@ -1481,9 +1752,9 @@ class QuorumStore extends ChangeNotifier {
         ),
       'human_gate' => WishWorkflowNode(
           id: id,
-          name: '人工审阅闸门',
+          name: customName ?? '人工审阅闸门',
           kind: 'human_gate',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'coarse',
           leaderAuthoredPrompt: false,
           gotoNodeId: devNodeId,
@@ -1492,9 +1763,9 @@ class QuorumStore extends ChangeNotifier {
         ),
       _ => WishWorkflowNode(
           id: id,
-          name: '专员/多人协作节点',
+          name: customName ?? (asRoot ? '并行起点 #$seq' : '专员协作节点 #$seq'),
           kind: 'agent_step',
-          dependsOn: lastId.isNotEmpty ? [lastId] : const [],
+          dependsOn: initDeps,
           granularity: 'standard',
           leaderAuthoredPrompt: true,
           assigneeRole: coderKey,
@@ -1505,6 +1776,7 @@ class QuorumStore extends ChangeNotifier {
     buildDraftNodes.add(node);
     selectedDraftNodeId = node.id;
     scheduleSaveProjectConfig();
+    showToast('已添加节点', node.name, 'success');
     notifyListeners();
   }
 

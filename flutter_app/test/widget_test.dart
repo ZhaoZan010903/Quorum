@@ -605,8 +605,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Clean distraction-free Workbench home at 1050x800 (defaults to Leader 自主规划!)
+    // 1. Clean distraction-free Workbench home at 1050x800 with top-level rail: 工作台 -> 工作流 -> 团队
     expect(find.text('工作台'), findsWidgets);
+    expect(find.text('工作流'), findsOneWidget);
+    expect(find.text('团队'), findsWidgets);
     expect(find.text('设置'), findsOneWidget);
     expect(find.text('对话'), findsNothing);
     expect(find.text('新建圆桌'), findsNothing);
@@ -616,13 +618,15 @@ void main() {
     expect(find.text('开始构建'), findsOneWidget);
     expect(find.text('自建工作流'), findsOneWidget);
     expect(find.text('角色配置'), findsOneWidget);
-    expect(find.text('判定条件'), findsNothing); // Kept cleanly inside Settings!
+    expect(find.text('判定条件'), findsNothing);
 
-    // 2. Click `自建工作流` -> jumps straight into Settings -> Flowchart Workflow tab (zero overflow!)
+    // 2. Click `自建工作流` -> jumps directly to full-width WorkflowStudioScreen under Workbench rail!
     await tester.tap(find.text('自建工作流'));
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(WorkflowStudioScreen), findsOneWidget);
     expect(find.byType(QuorumFlowchartCanvas), findsOneWidget);
+    expect(find.text('+ 新建自定义节点'), findsOneWidget);
+    expect(find.text('新增节点'), findsOneWidget);
     expect(find.text('另存为新工作流'), findsOneWidget);
     expect(find.text('圆桌共议'), findsWidgets);
     expect(find.text('前端并行开发'), findsWidgets);
@@ -637,19 +641,31 @@ void main() {
     expect(find.text('判定条件'), findsOneWidget);
     expect(find.text('不通过处理'), findsOneWidget);
 
-    // 4. Dynamically add a parallel branch & human_gate node
-    store.addParallelBranchNode(store.buildDraftNodes[1]);
+    // 4. Freely add custom nodes via 1-click palette, parallel branch, duplication & custom creator
+    await tester.tap(find.text('+ 专员协作'));
     await tester.pumpAndSettle();
+    expect(store.buildDraftNodes.length, 5);
     expect(find.text('参与成员（可多选同节点协作）'), findsOneWidget);
 
-    store.addWorkflowNode('human_gate');
+    await tester.tap(find.text('+ 独立并行起点'));
     await tester.pumpAndSettle();
     expect(store.buildDraftNodes.length, 6);
-    expect(find.text('人工审阅闸门'), findsWidgets);
+    expect(store.buildDraftNodes.last.dependsOn, isEmpty);
 
-    // 5. Switch to standalone Visual Saved Teams tab -> verify Team 1 / Team 2 switching & Org-Chart
-    await tester.tap(find.textContaining('角色与团队').first);
+    store.addCustomWorkflowNode(
+      name: '性能与安全压测',
+      kind: 'verify_gate',
+      dependsOn: [store.buildDraftNodes.last.id],
+      granularity: 'fine',
+    );
     await tester.pumpAndSettle();
+    expect(store.buildDraftNodes.length, 7);
+    expect(find.text('性能与安全压测'), findsWidgets);
+
+    // 5. Switch to standalone Teams tab directly on the left rail -> verify Team 1 / Team 2 switching
+    await tester.tap(find.text('团队').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(TeamStudioScreen), findsOneWidget);
     expect(find.text('独立团队库与可视化编制'), findsOneWidget);
     expect(find.text('团队 1 · 全栈精锐组'), findsOneWidget);
     expect(find.text('团队 2 · 极速突击队'), findsOneWidget);
@@ -660,8 +676,10 @@ void main() {
     expect(store.activeTeamId, 'team-2');
     expect(store.buildDraftTeam.length, 2);
 
-    await tester.tap(find.textContaining('本地 CLI').first);
+    // 6. Switch to Settings on the left rail -> clean infrastructure tabs (本地 CLI / 模型 API / 常规与外观)
+    await tester.tap(find.text('设置').first);
     await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.text('Antigravity CLI (agy)'), findsOneWidget);
 
     await tester.tap(find.textContaining('模型 API').first);
@@ -672,7 +690,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('界面外观'), findsOneWidget);
 
-    // 6. 1-click Back to Workbench and verify Live Run Monitor with Leader auto-flow + workerPrompt + retry
+    // 7. 1-click Back to Workbench and verify Live Run Monitor with Leader auto-flow + workerPrompt + retry
     await tester.tap(find.text('返回工作台'));
     await tester.pumpAndSettle();
     expect(find.byType(WorkbenchScreen), findsOneWidget);
@@ -725,5 +743,41 @@ void main() {
     // Flush toast & project-config debounce timers cleanly before teardown
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'QuorumThinkingIndicator animates smoothly and respects reduced motion',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.light),
+        home: const Scaffold(
+          body: Center(
+            child: QuorumThinkingIndicator(
+              label: 'Leader · 总控架构 正在深度思考并组织输出...',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Leader · 总控架构 正在深度思考并组织输出...'), findsOneWidget);
+
+    // Reduced-motion mode renders calmly with zero animation crashes
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          theme: buildQuorumTheme(Brightness.dark),
+          home: const Scaffold(
+            body: Center(
+              child: QuorumThinkingIndicator(label: '思考输出中...'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('思考输出中...'), findsOneWidget);
   });
 }

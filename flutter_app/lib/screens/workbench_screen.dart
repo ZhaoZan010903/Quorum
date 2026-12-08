@@ -484,16 +484,14 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                       icon: Icons.tune_rounded,
                                       compact: true,
                                       style: QuorumButtonStyle.ghost,
-                                      onTap: () =>
-                                          s.openSettings(SettingsTab.workflow),
+                                      onTap: s.openWorkflow,
                                     ),
                                     QuorumButton(
                                       label: '角色配置',
                                       icon: Icons.groups_outlined,
                                       compact: true,
                                       style: QuorumButtonStyle.ghost,
-                                      onTap: () =>
-                                          s.openSettings(SettingsTab.team),
+                                      onTap: s.openTeam,
                                     ),
                                   ],
                                 ),
@@ -543,7 +541,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                     onTap: () {
                                       s.selectedDraftNodeId =
                                           enabledNodes[i].id;
-                                      s.openSettings(SettingsTab.workflow);
+                                      s.openWorkflow();
                                     },
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
@@ -856,7 +854,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         Expanded(
           child: switch (_runViewTab) {
             0 => _buildNodeDetailPane(context, c, s, run),
-            1 => _buildTimelinePane(context, c, run.messages),
+            1 => _buildTimelinePane(context, c, run.messages, run.status),
             _ => _buildDeliverablesPane(context, c, s, run),
           },
         ),
@@ -952,8 +950,12 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
             .firstOrNull ??
         (run.workflowNodes.isNotEmpty ? run.workflowNodes.first : null);
     if (node == null) {
-      return _buildTimelinePane(context, c, run.messages);
+      return _buildTimelinePane(context, c, run.messages, run.status);
     }
+    final activeNr =
+        run.nodeRuns.where((r) => r.nodeId == node.id).firstOrNull;
+    final nodeIsRunning =
+        run.status == 'running' && activeNr?.status == 'running';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
@@ -979,7 +981,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 ..._messagesForNode(run.messages, node, 'roundtable')
                     .map((m) => _buildMessageCard(context, c, m, run.status)),
                 if (_messagesForNode(run.messages, node, 'roundtable').isEmpty)
-                  _emptyHint(c, '等待圆桌节点执行...'),
+                  nodeIsRunning
+                      ? const QuorumThinkingIndicator(
+                          label: '圆桌成员正在思考并组织第一轮观点...',
+                        )
+                      : _emptyHint(c, '等待圆桌节点执行...'),
               ] else if (node.kind == 'leader_plan') ...[
                 if (run.blueprint != null) ...[
                   _buildBlueprintCard(c, run.blueprint!),
@@ -988,7 +994,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 _sectionHeading(c, '任务派工单与专属提示词（${run.modules.length} 个模块）'),
                 const SizedBox(height: 10),
                 if (run.modules.isEmpty)
-                  _emptyHint(c, '等待 Leader 整理共识、拆解蓝图并为各 Worker 编写专属提示词...')
+                  nodeIsRunning
+                      ? const QuorumThinkingIndicator(
+                          label: 'Leader 正在整理共识、拆解蓝图并为各 Worker 编写专属提示词...',
+                        )
+                      : _emptyHint(c, '等待 Leader 整理共识、拆解蓝图并为各 Worker 编写专属提示词...')
                 else
                   for (final mod in run.modules)
                     _buildModuleCard(context, c, s, run, mod),
@@ -996,7 +1006,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 _sectionHeading(c, '并行开发模块进度（${run.modules.length}）'),
                 const SizedBox(height: 10),
                 if (run.modules.isEmpty)
-                  _emptyHint(c, '等待并行开发节点执行...')
+                  nodeIsRunning
+                      ? const QuorumThinkingIndicator(
+                          label: '并行开发分支正在生成模块代码...',
+                        )
+                      : _emptyHint(c, '等待并行开发节点执行...')
                 else
                   for (final mod in run.modules)
                     _buildModuleCard(context, c, s, run, mod),
@@ -1027,13 +1041,21 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 ..._messagesForNode(run.messages, node, 'integrating')
                     .map((m) => _buildMessageCard(context, c, m, run.status)),
                 if (_messagesForNode(run.messages, node, 'integrating').isEmpty)
-                  _emptyHint(c, '等待节点执行...'),
+                  nodeIsRunning
+                      ? QuorumThinkingIndicator(
+                          label: '「${node.name}」正在思考并执行任务...',
+                        )
+                      : _emptyHint(c, '等待节点执行...'),
               ] else if (node.kind == 'verify_gate') ...[
                 _sectionHeading(
                     c, '${node.name} · 质量检验与打回闭环（${run.qaRounds.length} 轮）'),
                 const SizedBox(height: 10),
                 if (run.qaRounds.isEmpty)
-                  _emptyHint(c, '等待质量检验节点执行...')
+                  nodeIsRunning
+                      ? const QuorumThinkingIndicator(
+                          label: '质量检验与静态/AI 评审正在执行...',
+                        )
+                      : _emptyHint(c, '等待质量检验节点执行...')
                 else
                   for (final qa in run.qaRounds) _buildQaRoundCard(c, qa),
               ] else ...[
@@ -1340,9 +1362,16 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     );
   }
 
-  Widget _buildTimelinePane(
-      BuildContext context, QuorumColors c, List<WishMessage> msgs) {
+  Widget _buildTimelinePane(BuildContext context, QuorumColors c,
+      List<WishMessage> msgs, String runStatus) {
     if (msgs.isEmpty) {
+      if (runStatus == 'running') {
+        return const Center(
+          child: QuorumThinkingIndicator(
+            label: 'Leader 正在规划工作流并启动首批节点...',
+          ),
+        );
+      }
       return Center(child: _emptyHint(c, '暂无执行记录'));
     }
     return ListView.builder(
@@ -1351,7 +1380,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
       itemBuilder: (ctx, i) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: _buildMessageCard(context, c, msgs[i]),
+          child: _buildMessageCard(context, c, msgs[i], runStatus),
         ),
       ),
     );
@@ -1363,7 +1392,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     final isAgree = m.content.trim().startsWith('[AGREE]') ||
         m.content.trim().startsWith('同意');
     final isErr = m.content.trim().startsWith('[执行失败]');
-    final emptyLabel = runStatus == 'running' ? '思考输出中...' : '（未收到输出，已中断）';
+    final isThinking = m.content.isEmpty && runStatus == 'running';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -1371,7 +1400,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
       decoration: BoxDecoration(
         color: c.bgSurface,
         borderRadius: BorderRadius.circular(QuorumRadius.md),
-        border: Border.all(color: c.border),
+        border: Border.all(
+          color: isThinking
+              ? c.brandTeal.withValues(alpha: 0.45)
+              : (isErr ? c.danger.withValues(alpha: 0.45) : c.border),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1413,14 +1446,19 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 7),
-          SelectableText(
-            m.content.isEmpty ? emptyLabel : m.content,
-            style: TextStyle(
-                fontSize: 12.5,
-                height: 1.55,
-                color: isErr ? c.danger : c.textPrimary),
-          ),
+          const SizedBox(height: 8),
+          if (isThinking)
+            QuorumThinkingIndicator(
+              label: '${m.roleTitle} 正在深度思考并组织输出...',
+            )
+          else
+            SelectableText(
+              m.content.isEmpty ? '（未收到输出，已中断）' : m.content,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: isErr ? c.danger : c.textPrimary),
+            ),
         ],
       ),
     );

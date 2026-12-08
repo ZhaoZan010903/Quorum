@@ -277,6 +277,24 @@ class _QuorumShellState extends State<QuorumShell> {
             accentBadge: true,
             onTap: () => s.setNav(QuorumNav.workbench),
           ),
+          _railButton(
+            c,
+            icon: Icons.account_tree_outlined,
+            label: '工作流',
+            tooltip: '自由编排 DAG 流程图、并行分支、节点颗粒度与模板库',
+            active: s.activeNav == QuorumNav.workflow,
+            badge: s.buildDraftNodes.where((n) => n.enabled).length,
+            onTap: s.openWorkflow,
+          ),
+          _railButton(
+            c,
+            icon: Icons.groups_outlined,
+            label: '团队',
+            tooltip: '管理多套独立团队（团队 1 / 团队 2）、Leader 与 Workers 编制',
+            active: s.activeNav == QuorumNav.team,
+            badge: s.buildDraftTeam.length,
+            onTap: s.openTeam,
+          ),
           const Spacer(),
           _railButton(
             c,
@@ -289,7 +307,7 @@ class _QuorumShellState extends State<QuorumShell> {
             c,
             icon: Icons.settings_outlined,
             label: '设置',
-            tooltip: '工作流编排、角色与团队、本地 CLI 与模型 API',
+            tooltip: '本地 CLI、模型 API 与常规外观设置',
             active: s.activeNav == QuorumNav.settings,
             onTap: () => s.openSettings(),
           ),
@@ -716,8 +734,6 @@ class _QuorumShellState extends State<QuorumShell> {
 
   Widget _buildTopbar(BuildContext context, QuorumColors c, QuorumStore s) {
     final settingsLabel = switch (s.activeSettingsTab) {
-      SettingsTab.workflow => '工作流编排',
-      SettingsTab.team => '角色与团队',
       SettingsTab.cli => '本地 CLI',
       SettingsTab.api => '模型 API',
       SettingsTab.general => '常规与外观',
@@ -725,6 +741,8 @@ class _QuorumShellState extends State<QuorumShell> {
     final viewTitle = switch (s.activeNav) {
       QuorumNav.workbench =>
         s.activeWish != null ? s.activeWish!.title : '工作台',
+      QuorumNav.workflow => '工作流编排',
+      QuorumNav.team => '角色与团队',
       QuorumNav.settings => '设置 · $settingsLabel',
     };
     final usableN = s.usableProviders.length;
@@ -885,6 +903,8 @@ class _QuorumShellState extends State<QuorumShell> {
   Widget _buildMainView(QuorumStore s) {
     return switch (s.activeNav) {
       QuorumNav.workbench => WorkbenchScreen(store: s),
+      QuorumNav.workflow => WorkflowStudioScreen(store: s),
+      QuorumNav.team => TeamStudioScreen(store: s),
       QuorumNav.settings => SettingsScreen(store: s),
     };
   }
