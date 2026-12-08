@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="52%" stop-color="#0D1321"/>
+      <stop offset="100%" stop-color="#07151A"/>
+    </linearGradient>
+    <radialGradient id="glow-teal" cx="82%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#14B8A6" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#0F766E" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#0F766E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-indigo" cx="14%" cy="85%" r="44%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#3B82F6" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="teal-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="title-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <linearGradient id="card-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#151C2C" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0E1420" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="border-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.32"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+    <filter id="soft-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <style>
+    .sans { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, monospace; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    @keyframes dashMove {
+      to { stroke-dashoffset: -28; }
+    }
+    .pulse { animation: pulseDot 2.2s ease-in-out infinite; }
+    .flow { stroke-dasharray: 6 8; animation: dashMove 1.8s linear infinite; }
+  </style>
+
+  <!-- Main Frame -->
+  <rect x="1" y="1" width="1198" height="378" rx="22" fill="url(#bg)" stroke="url(#border-sheen)" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="378" rx="22" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="22" fill="url(#glow-teal)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="22" fill="url(#glow-indigo)"/>
+
+  <!-- Decorative subtle Win11 top window bar accent -->
+  <path d="M 22 44 H 1178" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1"/>
+  <circle cx="38" cy="23" r="4" fill="#14B8A6" class="pulse"/>
+  <text x="52" y="27" class="mono" font-size="11.5" fill="#94A3B8" letter-spacing="1.2">QUORUM DESKTOP ADE · v6.0 · WIN11 BORDERLESS DWM</text>
+  <!-- Win11 hairline window controls -->
+  <line x1="1084" y1="23" x2="1096" y2="23" stroke="#64748B" stroke-width="1.3"/>
+  <rect x="1116" y="18" width="10" height="10" rx="1.5" stroke="#64748B" stroke-width="1.3"/>
+  <path d="M 1147 18 L 1157 28 M 1157 18 L 1147 28" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Left Column: Brand Emblem + Display Typography -->
+  <g transform="translate(56, 86)">
+    <!-- Emblem Glow -->
+    <circle cx="44" cy="44" r="36" fill="#14B8A6" fill-opacity="0.24" filter="url(#soft-blur)"/>
+    <!-- Concentric Quorum Q Mark -->
+    <rect x="0" y="0" width="88" height="88" rx="22" fill="#121722" stroke="url(#border-sheen)" stroke-width="1.4"/>
+    <g transform="translate(12, 12)">
+      <path d="M 17.83 43.89 A 18.5 18.5 0 0 1 43.89 17.83" stroke="#FAFAFA" stroke-width="4.8" stroke-linecap="butt"/>
+      <path d="M 22.39 39.51 A 12.2 12.2 0 0 1 39.51 22.39" stroke="#FAFAFA" stroke-width="4.2" stroke-linecap="butt"/>
+      <path d="M 46.17 20.11 A 18.5 18.5 0 0 1 20.11 46.17" stroke="url(#teal-grad)" stroke-width="4.8" stroke-linecap="butt"/>
+      <path d="M 41.61 24.49 A 12.2 12.2 0 0 1 24.49 41.61" stroke="url(#teal-grad)" stroke-width="4.2" stroke-linecap="butt"/>
+      <line x1="44.2" y1="44.2" x2="50.4" y2="50.4" stroke="url(#teal-grad)" stroke-width="5.2" stroke-linecap="butt"/>
+    </g>
+
+    <!-- Title + Subtitle -->
+    <text x="114" y="42" class="sans" font-size="46" font-weight="800" fill="url(#title-grad)" letter-spacing="4">QUORUM</text>
+    <rect x="372" y="12" width="76" height="30" rx="15" fill="#14B8A6" fill-opacity="0.16" stroke="#14B8A6" stroke-opacity="0.45"/>
+    <text x="410" y="32" text-anchor="middle" class="sans" font-size="14" font-weight="700" fill="#5EEAD4" letter-spacing="3">共议</text>
+
+    <text x="116" y="76" class="sans" font-size="19" font-weight="600" fill="#CBD5E1">一句话，把整支多模型 AI 工程团队叫到同一张桌子上。</text>
+  </g>
+
+  <!-- Punchy Manifesto Lines (generous breathing room left of floating console card at x=838) -->
+  <text x="58" y="206" class="sans" font-size="14.5" fill="#94A3B8">告别在 5 个终端窗口里当复制粘贴搬运工 —— 让 Leader 按成员能力自主排流程、开圆桌、</text>
+  <text x="58" y="229" class="sans" font-size="14.5" fill="#94A3B8">亲手写 Worker 提示词、并行写代码、自测打回闭环，直到把可运行成品直接交到你手里。</text>
+
+  <!-- Feature Pills Row (fits cleanly within x=56..788) -->
+  <g transform="translate(56, 254)">
+    <rect x="0" y="0" width="166" height="34" rx="9" fill="url(#card-bg)" stroke="#14B8A6" stroke-opacity="0.45"/>
+    <circle cx="17" cy="17" r="4" fill="#2DD4BF"/>
+    <text x="30" y="22" class="sans" font-size="12.8" font-weight="600" fill="#E2E8F0">Leader 自主编排</text>
+
+    <rect x="178" y="0" width="174" height="34" rx="9" fill="url(#card-bg)" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <circle cx="195" cy="17" r="4" fill="#818CF8"/>
+    <text x="208" y="22" class="sans" font-size="12.8" font-weight="600" fill="#E2E8F0">圆桌共议 · 选型原型</text>
+
+    <rect x="364" y="0" width="162" height="34" rx="9" fill="url(#card-bg)" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <circle cx="381" cy="17" r="4" fill="#F59E0B"/>
+    <text x="394" y="22" class="sans" font-size="12.8" font-weight="600" fill="#E2E8F0">同节点多人协作</text>
+
+    <rect x="538" y="0" width="176" height="34" rx="9" fill="url(#card-bg)" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <circle cx="555" cy="17" r="4" fill="#34D399"/>
+    <text x="568" y="22" class="sans" font-size="12.8" font-weight="600" fill="#E2E8F0">单包 Quorum.exe</text>
+  </g>
+
+  <!-- Right Floating Mini Console Card -->
+  <g transform="translate(838, 76)">
+    <rect x="0" y="0" width="316" height="256" rx="16" fill="url(#card-bg)" stroke="url(#border-sheen)" stroke-width="1.2"/>
+    <text x="20" y="30" class="mono" font-size="11" font-weight="700" fill="#5EEAD4" letter-spacing="1.2">AUTONOMOUS LOOP · LIVE</text>
+    <path d="M 20 44 H 296" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+    <!-- Step 1 -->
+    <rect x="20" y="58" width="276" height="38" rx="9" fill="#0B101B" stroke="#14B8A6" stroke-opacity="0.35"/>
+    <circle cx="36" cy="77" r="4" fill="#2DD4BF" class="pulse"/>
+    <text x="48" y="75" class="sans" font-size="12" font-weight="600" fill="#F8FAFC">01 Leader 拆解与手写提示词</text>
+    <text x="48" y="89" class="mono" font-size="10" fill="#64748B">4 agents · custom workerPrompt</text>
+
+    <!-- Connector -->
+    <line x1="36" y1="96" x2="36" y2="112" stroke="#2DD4BF" stroke-width="1.6" class="flow"/>
+
+    <!-- Step 2 -->
+    <rect x="20" y="112" width="276" height="38" rx="9" fill="#0B101B" stroke="#818CF8" stroke-opacity="0.35"/>
+    <circle cx="36" cy="131" r="4" fill="#818CF8"/>
+    <text x="48" y="129" class="sans" font-size="12" font-weight="600" fill="#F8FAFC">02 圆桌交锋 → 并行写代码</text>
+    <text x="48" y="143" class="mono" font-size="10" fill="#64748B">Neon + Astra + Opus · MCP ON</text>
+
+    <!-- Connector -->
+    <line x1="36" y1="150" x2="36" y2="166" stroke="#818CF8" stroke-width="1.6" class="flow"/>
+
+    <!-- Step 3 -->
+    <rect x="20" y="166" width="276" height="38" rx="9" fill="#0B101B" stroke="#34D399" stroke-opacity="0.35"/>
+    <circle cx="36" cy="185" r="4" fill="#34D399"/>
+    <text x="48" y="183" class="sans" font-size="12" font-weight="600" fill="#F8FAFC">03 QA 检验门 · 自愈闭环</text>
+    <text x="48" y="197" class="mono" font-size="10" fill="#34D399">Round 1: 68 ↺ fix → Round 2: 96 ✓</text>
+
+    <!-- Bottom Stat Strip -->
+    <text x="20" y="236" class="mono" font-size="11" fill="#94A3B8">Rust + Flutter</text>
+    <text x="296" y="236" text-anchor="end" class="mono" font-size="11" font-weight="700" fill="#5EEAD4">ZERO COPY-PASTE</text>
+  </g>
+
+  <!-- Bottom hairline quote -->
+  <text x="58" y="336" class="mono" font-size="11.5" fill="#64748B">$ quorum  //  ONE WISH IN  ──►  REAL ENGINEERED SOFTWARE OUT</text>
+</svg>

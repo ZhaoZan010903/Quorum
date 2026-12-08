@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" fill="none">
+  <defs>
+    <linearGradient id="w-bg" x1="0" y1="0" x2="1200" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B101B"/>
+      <stop offset="100%" stop-color="#0E1525"/>
+    </linearGradient>
+    <linearGradient id="teal-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="amber-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EF4444"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#FFFFFF" fill-opacity="0.06"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .sans { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, monospace; }
+    @keyframes flowAnim { to { stroke-dashoffset: -24; } }
+    .dash-flow { stroke-dasharray: 6 6; animation: flowAnim 1.5s linear infinite; }
+    .dash-back { stroke-dasharray: 5 5; animation: flowAnim 2.0s linear infinite reverse; }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="1" y="1" width="1198" height="428" rx="18" fill="url(#w-bg)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="428" rx="18" fill="url(#dots)"/>
+
+  <!-- Header -->
+  <text x="34" y="38" class="mono" font-size="11.5" font-weight="700" fill="#2DD4BF" letter-spacing="1.4">DUAL-MODE ORCHESTRATION GRAPH</text>
+  <text x="34" y="64" class="sans" font-size="20" font-weight="700" fill="#F8FAFC">两条路，同一个目标：让 AI 像真团队一样接力交付</text>
+  <rect x="938" y="28" width="228" height="30" rx="15" fill="#14B8A6" fill-opacity="0.14" stroke="#14B8A6" stroke-opacity="0.4"/>
+  <text x="1052" y="47" text-anchor="middle" class="sans" font-size="12" font-weight="600" fill="#5EEAD4">支持「全自动」/「关键节点暂停」</text>
+
+  <!-- Mode 1 & Mode 2 Entry Boxes (Left) -->
+  <g transform="translate(34, 96)">
+    <!-- Mode 1 -->
+    <rect x="0" y="0" width="250" height="112" rx="14" fill="#111A2B" stroke="#14B8A6" stroke-width="1.4"/>
+    <rect x="14" y="14" width="84" height="22" rx="6" fill="#14B8A6" fill-opacity="0.18"/>
+    <text x="56" y="29" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#5EEAD4">MODE 01 · 默认</text>
+    <text x="14" y="58" class="sans" font-size="15" font-weight="700" fill="#FFFFFF">Leader 自主规划</text>
+    <text x="14" y="79" class="sans" font-size="12" fill="#94A3B8">按成员能力动态划定节点</text>
+    <text x="14" y="97" class="sans" font-size="12" fill="#94A3B8">实时展示排兵布阵与依据</text>
+
+    <!-- Mode 2 -->
+    <rect x="0" y="132" width="250" height="112" rx="14" fill="#111A2B" stroke="#6366F1" stroke-width="1.4"/>
+    <rect x="14" y="146" width="96" height="22" rx="6" fill="#6366F1" fill-opacity="0.22"/>
+    <text x="62" y="161" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#A5B4FC">MODE 02 · 自建</text>
+    <text x="14" y="190" class="sans" font-size="15" font-weight="700" fill="#FFFFFF">我的多套工作流库</text>
+    <text x="14" y="211" class="sans" font-size="12" fill="#94A3B8">自由拼装 6 类节点并另存</text>
+    <text x="14" y="229" class="sans" font-size="12" fill="#94A3B8">工作台下拉菜单一键切换</text>
+  </g>
+
+  <!-- Converging Arrows -->
+  <path d="M 284 152 C 316 152, 316 216, 344 216" stroke="url(#teal-line)" stroke-width="2" class="dash-flow"/>
+  <path d="M 284 284 C 316 284, 316 216, 344 216" stroke="#818CF8" stroke-width="2" class="dash-flow"/>
+
+  <!-- Pipeline Nodes (4 Main Stages) -->
+  <!-- Node 1: Roundtable -->
+  <g transform="translate(348, 128)">
+    <rect x="0" y="0" width="182" height="176" rx="14" fill="#131B2E" stroke="#818CF8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="14" y="14" width="40" height="20" rx="5" fill="#818CF8" fill-opacity="0.2"/>
+    <text x="34" y="28" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#C7D2FE">01</text>
+    <text x="62" y="28" class="sans" font-size="12" font-weight="600" fill="#A5B4FC">圆桌共议</text>
+    <text x="14" y="58" class="sans" font-size="14.5" font-weight="700" fill="#F8FAFC">观点 → 选型 → 原型</text>
+    <text x="14" y="82" class="sans" font-size="11.8" fill="#94A3B8">多 AI 不限轮次交锋</text>
+    <text x="14" y="100" class="sans" font-size="11.8" fill="#94A3B8">全员 [AGREE] 定案</text>
+    <rect x="14" y="122" width="154" height="38" rx="8" fill="#0B101B" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <text x="24" y="138" class="mono" font-size="10" fill="#C7D2FE">pauseForReview</text>
+    <text x="24" y="153" class="sans" font-size="11" fill="#64748B">可暂停先给用户看方案</text>
+  </g>
+
+  <path d="M 530 216 H 556" stroke="#2DD4BF" stroke-width="2" class="dash-flow"/>
+
+  <!-- Node 2: Leader Plan & Worker Prompts -->
+  <g transform="translate(560, 128)">
+    <rect x="0" y="0" width="188" height="176" rx="14" fill="#131B2E" stroke="#2DD4BF" stroke-opacity="0.65" stroke-width="1.4"/>
+    <rect x="14" y="14" width="40" height="20" rx="5" fill="#14B8A6" fill-opacity="0.2"/>
+    <text x="34" y="28" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#5EEAD4">02</text>
+    <text x="62" y="28" class="sans" font-size="12" font-weight="600" fill="#5EEAD4">Leader 派工</text>
+    <text x="14" y="58" class="sans" font-size="14.5" font-weight="700" fill="#F8FAFC">手写专属提示词</text>
+    <text x="14" y="82" class="sans" font-size="11.8" fill="#94A3B8">整理圆桌结论拆解模块</text>
+    <text x="14" y="100" class="sans" font-size="11.8" fill="#94A3B8">按专长写 workerPrompt</text>
+    <rect x="14" y="122" width="160" height="38" rx="8" fill="#0B101B" stroke="#14B8A6" stroke-opacity="0.3"/>
+    <text x="24" y="138" class="mono" font-size="10" fill="#5EEAD4">可透视 · 可在线改写</text>
+    <text x="24" y="153" class="sans" font-size="11" fill="#64748B">支持随时改派模块归属</text>
+  </g>
+
+  <path d="M 748 216 H 774" stroke="#2DD4BF" stroke-width="2" class="dash-flow"/>
+
+  <!-- Node 3: Parallel Dev & Multi-Member Collab -->
+  <g transform="translate(778, 128)">
+    <rect x="0" y="0" width="186" height="176" rx="14" fill="#131B2E" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="14" y="14" width="40" height="20" rx="5" fill="#38BDF8" fill-opacity="0.2"/>
+    <text x="34" y="28" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#7DD3FC">03</text>
+    <text x="62" y="28" class="sans" font-size="12" font-weight="600" fill="#7DD3FC">开发与联调</text>
+    <text x="14" y="58" class="sans" font-size="14.5" font-weight="700" fill="#F8FAFC">并行 + 多人同节点</text>
+    <text x="14" y="82" class="sans" font-size="11.8" fill="#94A3B8">按依赖图并发写盘</text>
+    <text x="14" y="100" class="sans" font-size="11.8" fill="#94A3B8">同节点支持多人接力</text>
+    <rect x="14" y="122" width="158" height="38" rx="8" fill="#0B101B" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <text x="24" y="138" class="mono" font-size="10" fill="#7DD3FC">CLI Plugins + MCP</text>
+    <text x="24" y="153" class="sans" font-size="11" fill="#64748B">按角色独立开关插件</text>
+  </g>
+
+  <path d="M 964 216 H 990" stroke="#F59E0B" stroke-width="2" class="dash-flow"/>
+
+  <!-- Node 4: Verify Gate -->
+  <g transform="translate(994, 128)">
+    <rect x="0" y="0" width="172" height="176" rx="14" fill="#131B2E" stroke="#34D399" stroke-opacity="0.6" stroke-width="1.4"/>
+    <rect x="14" y="14" width="40" height="20" rx="5" fill="#34D399" fill-opacity="0.2"/>
+    <text x="34" y="28" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#6EE7B7">04</text>
+    <text x="62" y="28" class="sans" font-size="12" font-weight="600" fill="#6EE7B7">检验交付</text>
+    <text x="14" y="58" class="sans" font-size="14.5" font-weight="700" fill="#F8FAFC">自测打回闭环</text>
+    <text x="14" y="82" class="sans" font-size="11.8" fill="#94A3B8">静态校验 + 构建命令</text>
+    <text x="14" y="100" class="sans" font-size="11.8" fill="#94A3B8">独立 QA 打分 ≥85</text>
+    <rect x="14" y="122" width="144" height="38" rx="8" fill="#062920" stroke="#34D399" stroke-opacity="0.45"/>
+    <text x="24" y="138" class="mono" font-size="10.5" font-weight="700" fill="#34D399">PASS 96分 ✓</text>
+    <text x="24" y="153" class="sans" font-size="11" fill="#A7F3D0">一键预览 / 断点重试</text>
+  </g>
+
+  <!-- Loopback Arrow under Nodes 3 & 4 -->
+  <path d="M 1080 304 V 352 Q 1080 368 1064 368 H 888 Q 872 368 872 352 V 310" stroke="url(#amber-line)" stroke-width="2" class="dash-back" fill="none"/>
+  <polygon points="872,304 866,315 878,315" fill="#F59E0B"/>
+  <rect x="900" y="354" width="156" height="26" rx="13" fill="#1C150C" stroke="#F59E0B" stroke-opacity="0.55"/>
+  <text x="978" y="371" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#FBBF24">↺ 未达标自动打回修复</text>
+
+  <!-- Footer legend -->
+  <text x="34" y="396" class="mono" font-size="11.5" fill="#64748B">BREAKPOINT RESUME: POST /api/wishes/{id}/retry  ·  SAVED FLOWS: /api/wish-workflows  ·  LIVE WS STREAM</text>
+</svg>

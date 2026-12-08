@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 326" width="1200" height="326" fill="none">
+  <defs>
+    <linearGradient id="p-bg" x1="0" y1="0" x2="1200" y2="326" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A0E17"/>
+      <stop offset="100%" stop-color="#101624"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .sans { font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, monospace; }
+  </style>
+
+  <!-- Left Card: Honest Real-Time Probing -->
+  <g transform="translate(2, 2)">
+    <rect x="0" y="0" width="584" height="322" rx="18" fill="url(#p-bg)" stroke="#1E293B" stroke-width="1.5"/>
+    <text x="24" y="34" class="mono" font-size="11" font-weight="700" fill="#34D399" letter-spacing="1.2">REAL USABILITY PROBE · 绝不虚假亮绿灯</text>
+    <text x="24" y="58" class="sans" font-size="17" font-weight="700" fill="#F8FAFC">CLI 与 HTTP API 严格分治 · 实测额度与插件</text>
+    <path d="M 24 74 H 560" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+    <!-- Provider 1: agy (Online) -->
+    <rect x="24" y="90" width="536" height="62" rx="12" fill="#0F172A" stroke="#10B981" stroke-opacity="0.4"/>
+    <circle cx="42" cy="112" r="4.5" fill="#10B981"/>
+    <text x="56" y="116" class="sans" font-size="13.5" font-weight="700" fill="#F8FAFC">Antigravity CLI (agy)</text>
+    <rect x="442" y="100" width="104" height="22" rx="6" fill="#10B981" fill-opacity="0.18"/>
+    <text x="494" y="115" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#34D399">立即可用 · 70%</text>
+    <text x="56" y="138" class="mono" font-size="10.8" fill="#94A3B8">模型与思考强度已解耦 · 8 官方插件/MCP · 实测 5h / 周额度</text>
+
+    <!-- Provider 2: hermes (Unconfigured) -->
+    <rect x="24" y="164" width="536" height="62" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-opacity="0.4"/>
+    <circle cx="42" cy="186" r="4.5" fill="#F59E0B"/>
+    <text x="56" y="190" class="sans" font-size="13.5" font-weight="700" fill="#F8FAFC">Hermes Agent CLI</text>
+    <rect x="454" y="174" width="92" height="22" rx="6" fill="#F59E0B" fill-opacity="0.18"/>
+    <text x="500" y="189" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#FBBF24">未配置密钥</text>
+    <text x="56" y="212" class="mono" font-size="10.8" fill="#94A3B8">实测 Providers: none connected → 不误入队 · 修复: hermes setup</text>
+
+    <!-- Provider 3: codex (Degraded) -->
+    <rect x="24" y="238" width="536" height="62" rx="12" fill="#0F172A" stroke="#EF4444" stroke-opacity="0.4"/>
+    <circle cx="42" cy="260" r="4.5" fill="#EF4444"/>
+    <text x="56" y="264" class="sans" font-size="13.5" font-weight="700" fill="#F8FAFC">OpenAI Codex CLI</text>
+    <rect x="446" y="248" width="100" height="22" rx="6" fill="#EF4444" fill-opacity="0.18"/>
+    <text x="496" y="263" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#F87171">402 状态异常</text>
+    <text x="56" y="286" class="mono" font-size="10.8" fill="#94A3B8">已如实诊断 deactivated_workspace · PowerShell 绝不混入 AI 列表</text>
+  </g>
+
+  <!-- Right Card: Live Roundtable-to-Code Transcript -->
+  <g transform="translate(612, 2)">
+    <rect x="0" y="0" width="586" height="322" rx="18" fill="url(#p-bg)" stroke="#1E293B" stroke-width="1.5"/>
+    <text x="24" y="34" class="mono" font-size="11" font-weight="700" fill="#818CF8" letter-spacing="1.2">COUNCIL → PROMPT → SHIP · 一场真实开工实录</text>
+    <text x="24" y="58" class="sans" font-size="17" font-weight="700" fill="#F8FAFC">「帮我做一款高颜值桌面感音乐播放器」</text>
+    <path d="M 24 74 H 562" stroke="#FFFFFF" stroke-opacity="0.08"/>
+
+    <!-- Line 1 -->
+    <rect x="24" y="90" width="26" height="22" rx="6" fill="#14B8A6" fill-opacity="0.22"/>
+    <text x="37" y="105" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#5EEAD4">L</text>
+    <text x="60" y="105" class="sans" font-size="12.5" fill="#E2E8F0">Leader 自主排布 5 节点：圆桌选型 → 派工 → 并行开发 → 双人联调 → QA</text>
+
+    <!-- Line 2 -->
+    <rect x="24" y="126" width="26" height="22" rx="6" fill="#6366F1" fill-opacity="0.24"/>
+    <text x="37" y="141" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#A5B4FC">N</text>
+    <text x="60" y="141" class="sans" font-size="12.5" fill="#CBD5E1">Neon：用 Web Audio API 实时 FFT 频谱，状态机与 UI 彻底解耦。</text>
+
+    <!-- Line 3 -->
+    <rect x="24" y="162" width="26" height="22" rx="6" fill="#EC4899" fill-opacity="0.22"/>
+    <text x="37" y="177" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#F472B6">A</text>
+    <text x="60" y="177" class="sans" font-size="12.5" fill="#CBD5E1">Astra 回应 @Neon：赞同，我补同心圆角唱盘与键盘快捷键控制。</text>
+
+    <!-- Line 4 -->
+    <rect x="24" y="198" width="538" height="34" rx="9" fill="#062920" stroke="#10B981" stroke-opacity="0.4"/>
+    <text x="38" y="219" class="mono" font-size="11.5" font-weight="700" fill="#34D399">N: [AGREE] · A: [AGREE]  ──►  圆桌共识定案，Leader 生成各模块 workerPrompt</text>
+
+    <!-- Line 5 -->
+    <rect x="24" y="246" width="538" height="54" rx="10" fill="#0F172A" stroke="#14B8A6" stroke-opacity="0.35"/>
+    <text x="38" y="268" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">并行写盘 → 双人同节点联调 → QA 检验 68分 ↺ 自动修复 → 96分通过 ✓</text>
+    <text x="38" y="288" class="mono" font-size="11" fill="#5EEAD4">Delivered: index.html · css/styles.css · js/audio.js · js/app.js (一键预览)</text>
+  </g>
+</svg>
