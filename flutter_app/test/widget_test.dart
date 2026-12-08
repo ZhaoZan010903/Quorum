@@ -1,0 +1,604 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quorum_app/main.dart';
+import 'package:quorum_app/models/quorum_models.dart';
+import 'package:quorum_app/screens/settings_screen.dart';
+import 'package:quorum_app/screens/workbench_screen.dart';
+import 'package:quorum_app/state/quorum_store.dart';
+import 'package:quorum_app/theme/quorum_theme.dart';
+import 'package:quorum_app/widgets/emil_motion.dart';
+
+void main() {
+  testWidgets('QuorumSelect keeps uninstalled recipes collapsed behind expand toggle',
+      (tester) async {
+    String selected = 'agy';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.light),
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (ctx, setState) => QuorumSelect<String>(
+                value: selected,
+                width: 220,
+                options: const [
+                  QuorumSelectOption(
+                    value: 'agy',
+                    label: 'Antigravity CLI (agy)',
+                    group: '本机立即可用',
+                    badge: '剩余 82%',
+                  ),
+                  QuorumSelectOption(
+                    value: 'hermes',
+                    label: 'Hermes Agent CLI',
+                    group: '已安装但不可用',
+                    badge: '未配置密钥',
+                  ),
+                  QuorumSelectOption(
+                    value: 'aider',
+                    label: 'Aider CLI',
+                    group: '其他配方',
+                    secondary: true,
+                  ),
+                ],
+                onChanged: (v) => setState(() => selected = v),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Antigravity CLI (agy)'), findsOneWidget);
+    await tester.tap(find.text('Antigravity CLI (agy)'));
+    await tester.pumpAndSettle();
+
+    // Primary installed items are shown; uninstalled secondary item stays tucked away
+    expect(find.text('Hermes Agent CLI'), findsOneWidget);
+    expect(find.text('Aider CLI'), findsNothing);
+    expect(find.textContaining('展开未安装配方 (1)'), findsOneWidget);
+
+    // Expanding reveals secondary items cleanly
+    await tester.tap(find.textContaining('展开未安装配方 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aider CLI'), findsOneWidget);
+  });
+
+  testWidgets('QuorumLogoMark and QuorumSegmentedControl render cleanly in both themes',
+      (tester) async {
+    int tab = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.dark),
+        home: Scaffold(
+          body: Column(
+            children: [
+              const QuorumLogoMark(size: 36),
+              StatefulBuilder(
+                builder: (ctx, setState) => QuorumSegmentedControl<int>(
+                  value: tab,
+                  items: const [
+                    (value: 0, label: '全部'),
+                    (value: 1, label: '运行中'),
+                  ],
+                  onChanged: (v) => setState(() => tab = v),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(QuorumLogoMark), findsOneWidget);
+    await tester.tap(find.text('运行中'));
+    await tester.pumpAndSettle();
+    expect(tab, 1);
+  });
+
+  testWidgets('QuorumPluginPicker allows fine-grained per-role plugin selection',
+      (tester) async {
+    bool enabled = true;
+    List<String> picked = [];
+    const plugins = [
+      PluginSummary(name: 'figma', kind: 'plugin', detail: 'Figma design'),
+      PluginSummary(name: 'chrome-devtools-plugin', kind: 'mcp', detail: 'DevTools'),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.light),
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (ctx, setState) => QuorumPluginPicker(
+                enabled: enabled,
+                availablePlugins: plugins,
+                selectedPlugins: picked,
+                onChanged: (en, sel) => setState(() {
+                  enabled = en;
+                  picked = sel;
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('插件 2'), findsOneWidget);
+    await tester.tap(find.text('插件 2'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('figma'), findsOneWidget);
+    expect(find.text('chrome-devtools-plugin'), findsOneWidget);
+
+    // Unchecking one plugin narrows selection to the remaining one
+    await tester.tap(find.text('chrome-devtools-plugin'));
+    await tester.pumpAndSettle();
+    expect(enabled, isTrue);
+    expect(picked, ['figma']);
+    expect(find.text('插件 1/2'), findsOneWidget);
+  });
+
+  test('Rust backend JSON payloads deserialize cleanly into Dart models', () {
+    final msg = WishMessage.fromJson({
+      'id': 'wm-1',
+      'phase': 'roundtable',
+      'round': 2,
+      'speakerRole': '界面与交互',
+      'speakerName': 'agy / gemini-4-neon · high',
+      'replyTo': '@产品与架构',
+      'content': '已对齐视觉边界',
+      'dispatchedPrompt': '【岗位分工契约】...',
+      'elapsedMs': 420,
+    });
+    expect(msg.roleTitle, '界面与交互');
+    expect(msg.personaName, 'agy / gemini-4-neon · high');
+    expect(msg.replyTo, '@产品与架构');
+    expect(msg.dispatchedPrompt, contains('岗位分工契约'));
+
+    final mod = WishModule.fromJson({
+      'id': 'ui_shell',
+      'title': '界面壳层',
+      'ownerRole': 'designer',
+      'assignReason': 'Leader 指定视觉与交互专员负责壳层实现',
+      'workerPrompt': '请实现高颜值音乐播放器壳层 index.html 与 styles.css',
+      'personaName': 'agy / gemini-4-neon',
+      'materializedFiles': ['index.html'],
+      'touchedFiles': ['css/styles.css'],
+      'dependsOn': ['spec'],
+      'dispatchedPrompt': 'module prompt',
+    });
+    expect(mod.ownerRole, 'designer');
+    expect(mod.assignReason, 'Leader 指定视觉与交互专员负责壳层实现');
+    expect(mod.workerPrompt, contains('高颜值音乐播放器壳层'));
+    expect(mod.assignedName, 'agy / gemini-4-neon');
+    expect(mod.writtenFiles, containsAll(['index.html', 'css/styles.css']));
+    expect(mod.dependsOn, ['spec']);
+
+    final savedWf = SavedWishWorkflow.fromJson({
+      'id': 'uwf-1',
+      'name': '音乐软件研发流',
+      'description': '含圆桌原型审阅与双人联调',
+      'nodes': [
+        {
+          'id': 'rt1',
+          'name': '圆桌选型',
+          'kind': 'roundtable',
+          'pauseForReview': true,
+          'participantRoles': ['pm', 'designer', 'coder'],
+        },
+        {
+          'id': 'collab1',
+          'name': '双人联调',
+          'kind': 'agent_step',
+          'participantRoles': ['designer', 'coder'],
+          'workerPrompt': '双人接力联调音频与界面',
+          'assignReason': '视觉与音频需要联动',
+        }
+      ],
+    });
+    expect(savedWf.name, '音乐软件研发流');
+    expect(savedWf.nodes.length, 2);
+    expect(savedWf.nodes.first.pauseForReview, isTrue);
+    expect(savedWf.nodes.last.participantRoles, ['designer', 'coder']);
+    expect(savedWf.nodes.last.workerPrompt, contains('双人接力'));
+    expect(savedWf.nodes.last.assignReason, contains('联动'));
+
+    final wishRun = WishRun.fromJson({
+      'id': 'w-auto-1',
+      'title': '音乐软件',
+      'wishPrompt': '制作一款音乐软件',
+      'status': 'failed',
+      'workflowMode': 'leader_auto',
+      'workflowName': '音乐软件定制流',
+      'workflowRationale': 'Leader 按成员能力动态划分圆桌、开发与双人联调',
+    });
+    expect(wishRun.workflowMode, 'leader_auto');
+    expect(wishRun.workflowName, '音乐软件定制流');
+    expect(wishRun.workflowRationale, contains('按成员能力'));
+
+    final leader = WishTeamMember.fromJson({
+      'roleKey': 'pm',
+      'roleTitle': 'Leader · 总控架构',
+      'providerId': 'agy',
+      'isLeader': true,
+      'responsibility': '拆解任务并派工',
+    });
+    expect(leader.isLeader, isTrue);
+    expect(leader.toJson()['isLeader'], isTrue);
+
+    final cliProv = AgentProvider.fromJson({
+      'id': 'agy',
+      'name': 'Antigravity CLI (agy)',
+      'protocol': 'cli',
+      'available': true,
+      'usable': true,
+      'onlineStatus': 'online',
+      'version': '2.1.0',
+    });
+    expect(cliProv.isCli, isTrue);
+    expect(cliProv.isHttpApi, isFalse);
+
+    final httpProv = AgentProvider.fromJson({
+      'id': 'deepseek-http',
+      'name': 'DeepSeek HTTP API',
+      'protocol': 'openai_http',
+      'available': false,
+      'usable': false,
+      'onlineStatus': 'unconfigured',
+      'version': '',
+      'http': {
+        'baseUrl': 'https://api.deepseek.com/v1',
+        'apiKey': '',
+        'apiKeyEnv': 'DEEPSEEK_API_KEY',
+      },
+      'defaultModel': 'deepseek-reasoner',
+    });
+    expect(httpProv.isCli, isFalse);
+    expect(httpProv.isHttpApi, isTrue);
+    expect(httpProv.version, isEmpty);
+    expect(httpProv.httpBaseUrl, 'https://api.deepseek.com/v1');
+    expect(httpProv.httpApiKeyEnv, 'DEEPSEEK_API_KEY');
+
+    final wfNode = WishWorkflowNode.fromJson({
+      'id': 'verify_1',
+      'name': '质量检验与回环',
+      'kind': 'verify_gate',
+      'enabled': true,
+      'assigneeRole': 'qa',
+      'runStaticChecks': true,
+      'useAiJudge': true,
+      'minScore': 90,
+      'failStrategy': 'goto_node',
+      'gotoNodeId': 'dev',
+      'maxLoops': 3,
+    });
+    expect(wfNode.kind, 'verify_gate');
+    expect(wfNode.minScore, 90);
+    expect(wfNode.failStrategy, 'goto_node');
+    expect(wfNode.gotoNodeId, 'dev');
+    expect(wfNode.toJson()['maxLoops'], 3);
+
+    final wfRun = WishWorkflowNodeRun.fromJson({
+      'nodeId': 'verify_1',
+      'nodeName': '质量检验与回环',
+      'kind': 'verify_gate',
+      'status': 'looping',
+      'attempts': 2,
+      'score': 78,
+      'verdict': '78 分未达标',
+      'routedTo': '回跳至「并行模块开发」重做（第 1 轮）',
+    });
+    expect(wfRun.status, 'looping');
+    expect(wfRun.score, 78);
+    expect(wfRun.routedTo, contains('并行模块开发'));
+
+    final qa = WishQaRound.fromJson({
+      'round': 1,
+      'passed': false,
+      'score': 72,
+      'summary': '发现 1 处引用缺失',
+      'qaPersonaName': 'agy / claude-opus-5-5',
+      'issues': [
+        {
+          'severity': 'critical',
+          'file': 'index.html',
+          'description': '缺少入口脚本',
+          'fixHint': '补齐 js/app.js',
+        }
+      ],
+      'fixSummary': '已补齐脚本',
+    });
+    expect(qa.score, 72);
+    expect(qa.issues.length, 1);
+    expect(qa.issues.first.file, 'index.html');
+    expect(qa.fixSummary, '已补齐脚本');
+
+    final file = DeliverableFile.fromJson({
+      'path': 'src/main.js',
+      'sizeBytes': 2048,
+      'ext': 'js',
+    });
+    expect(file.relPath, 'src/main.js');
+    expect(file.bytes, 2048);
+
+    final git = GitStatusInfo.fromJson({
+      'isRepo': true,
+      'branch': 'main',
+      'clean': false,
+      'summary': '1 个文件变更',
+      'changedFiles': ['src/app.rs'],
+      'fileDiffs': [
+        {
+          'path': 'src/app.rs',
+          'status': 'M',
+          'staged': true,
+          'added': 12,
+          'removed': 3,
+          'diff': '+fn ok() {}',
+        }
+      ],
+    });
+    expect(git.changedFiles.length, 1);
+    expect(git.changedFiles.first.path, 'src/app.rs');
+    expect(git.changedFiles.first.insertions, 12);
+    expect(git.changedFiles.first.deletions, 3);
+    expect(git.changedFiles.first.diff, '+fn ok() {}');
+  });
+
+  testWidgets(
+      'WorkbenchScreen & ConnectionsScreen render with zero overflow at 1050x800 and support interactive node editing',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(1050, 800);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final store = QuorumStore()
+      ..booting = false
+      ..projects = const [
+        Project(id: 'p1', name: 'music-app', path: r'D:\GeminiProject\plug-in'),
+      ]
+      ..activeProjectId = 'p1'
+      ..providers = const [
+        AgentProvider(
+          id: 'agy',
+          name: 'Antigravity CLI (agy)',
+          protocol: 'cli',
+          available: true,
+          usable: true,
+          onlineStatus: 'online',
+          defaultModel: 'gemini-4-neon',
+          models: [
+            ModelOption(
+              slug: 'gemini-4-neon',
+              displayName: 'Gemini 4 Neon',
+              defaultEffort: 'high',
+              supportedEfforts: ['low', 'medium', 'high'],
+            ),
+          ],
+        ),
+        AgentProvider(
+          id: 'deepseek-http',
+          name: 'DeepSeek HTTP API',
+          protocol: 'openai_http',
+          available: false,
+          usable: false,
+          onlineStatus: 'unconfigured',
+          defaultModel: 'deepseek-reasoner',
+          rawJson: {
+            'http': {
+              'baseUrl': 'https://api.deepseek.com/v1',
+              'apiKeyEnv': 'DEEPSEEK_API_KEY',
+            },
+          },
+        ),
+      ]
+      ..buildDraftTeam = [
+        WishTeamMember(
+          roleKey: 'pm',
+          roleTitle: 'Leader · 总控架构',
+          isLeader: true,
+          providerId: 'agy',
+          model: 'gemini-4-neon',
+          effort: 'high',
+          permissionMode: 'read-only',
+          responsibility: '拆解需求并分配并行任务',
+        ),
+        WishTeamMember(
+          roleKey: 'coder',
+          roleTitle: '核心代码开发',
+          isLeader: false,
+          providerId: 'agy',
+          model: 'gemini-4-neon',
+          effort: 'high',
+          permissionMode: 'workspace-write',
+          responsibility: '负责业务逻辑与模块实现',
+        ),
+        WishTeamMember(
+          roleKey: 'qa',
+          roleTitle: '测试与验收',
+          isLeader: false,
+          providerId: 'agy',
+          model: 'gemini-4-neon',
+          effort: 'high',
+          permissionMode: 'read-only',
+          responsibility: '执行质量校验并给出修复建议',
+        ),
+      ]
+      ..buildDraftNodes = [
+        WishWorkflowNode(
+          id: 'roundtable',
+          name: '圆桌共议',
+          kind: 'roundtable',
+          participantRoles: ['pm', 'coder', 'qa'],
+          synthesizerRole: 'pm',
+          consensusMode: 'unanimous',
+          maxRounds: 4,
+        ),
+        WishWorkflowNode(
+          id: 'plan',
+          name: 'Leader 拆解派工',
+          kind: 'leader_plan',
+          assigneeRole: 'pm',
+          requireApproval: true,
+        ),
+        WishWorkflowNode(
+          id: 'dev',
+          name: '并行模块开发',
+          kind: 'parallel_dev',
+          participantRoles: ['coder'],
+        ),
+        WishWorkflowNode(
+          id: 'verify',
+          name: '质量检验与回环',
+          kind: 'verify_gate',
+          assigneeRole: 'qa',
+          minScore: 85,
+          failStrategy: 'by_owner',
+          fixRole: 'coder',
+          gotoNodeId: 'dev',
+          maxLoops: 2,
+        ),
+      ]
+      ..savedWishWorkflows = [
+        SavedWishWorkflow(
+          id: 'uwf-music',
+          name: '音乐软件研发流',
+          description: '圆桌选型 + 双人联调',
+          nodes: [
+            WishWorkflowNode(
+              id: 'rt_music',
+              name: '圆桌选型与原型',
+              kind: 'roundtable',
+              participantRoles: ['pm', 'coder'],
+              synthesizerRole: 'pm',
+              pauseForReview: true,
+            ),
+          ],
+        ),
+      ]
+      ..selectedDraftNodeId = 'roundtable';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.light),
+        home: ListenableBuilder(
+          listenable: store,
+          builder: (ctx, _) => QuorumShell(store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Clean distraction-free Workbench home at 1050x800 (defaults to Leader 自主规划!)
+    expect(find.text('工作台'), findsWidgets);
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.text('对话'), findsNothing);
+    expect(find.text('新建圆桌'), findsNothing);
+    expect(find.text('描述你想构建的软件'), findsOneWidget);
+    expect(find.text('Leader 自主规划'), findsWidgets);
+    expect(find.text('全自动只交成果'), findsOneWidget);
+    expect(find.text('开始构建'), findsOneWidget);
+    expect(find.text('自建工作流'), findsOneWidget);
+    expect(find.text('角色配置'), findsOneWidget);
+    expect(find.text('判定条件'), findsNothing); // Kept cleanly inside Settings!
+
+    // 2. Click `自建工作流` -> jumps straight into Settings -> Workflow tab (zero overflow!)
+    await tester.tap(find.text('自建工作流'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('可视化工作流编排与模板库'), findsOneWidget);
+    expect(find.text('另存为新工作流'), findsOneWidget);
+    expect(find.text('圆桌共议'), findsWidgets);
+    expect(find.text('质量检验与回环'), findsWidgets);
+
+    // 3. Tap verify_gate node -> judge criteria & fail routing inspector appear cleanly
+    await tester.tap(find.text('质量检验与回环').first);
+    await tester.pumpAndSettle();
+    expect(find.text('判定条件'), findsOneWidget);
+    expect(find.text('不通过处理'), findsOneWidget);
+
+    // 4. Dynamically add a multi-member agent_step & human_gate node
+    store.addWorkflowNode('agent_step');
+    await tester.pumpAndSettle();
+    expect(find.text('参与成员（可多选同节点协作）'), findsOneWidget);
+
+    store.addWorkflowNode('human_gate');
+    await tester.pumpAndSettle();
+    expect(store.buildDraftNodes.length, 6);
+    expect(find.text('人工审阅闸门'), findsWidgets);
+
+    // 5. Switch across all remaining Settings tabs cleanly with zero overflow at 1050x800
+    await tester.tap(find.textContaining('角色与团队').first);
+    await tester.pumpAndSettle();
+    expect(find.text('LEADER'), findsOneWidget);
+    expect(find.text('执行成员池（Workers）'), findsOneWidget);
+
+    await tester.tap(find.textContaining('本地 CLI').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Antigravity CLI (agy)'), findsOneWidget);
+
+    await tester.tap(find.textContaining('模型 API').first);
+    await tester.pumpAndSettle();
+    expect(find.text('DeepSeek HTTP API'), findsOneWidget);
+
+    await tester.tap(find.text('常规与外观').first);
+    await tester.pumpAndSettle();
+    expect(find.text('界面外观'), findsOneWidget);
+
+    // 6. 1-click Back to Workbench and verify Live Run Monitor with Leader auto-flow + workerPrompt + retry
+    await tester.tap(find.text('返回工作台'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkbenchScreen), findsOneWidget);
+
+    store.wishes = [
+      WishRun(
+        id: 'w-live-1',
+        title: '高颜值音乐播放器',
+        wishPrompt: '制作一款音乐软件',
+        status: 'failed',
+        workflowMode: 'leader_auto',
+        workflowName: '音乐软件定制流',
+        workflowRationale: '由 Leader 按成员能力动态划分：先圆桌定案再派工联调',
+        team: store.buildDraftTeam,
+        workflowNodes: [
+          WishWorkflowNode(
+            id: 'plan_auto',
+            name: 'Leader 拆解派工',
+            kind: 'leader_plan',
+            assigneeRole: 'pm',
+          ),
+        ],
+        nodeRuns: const [
+          WishWorkflowNodeRun(
+            nodeId: 'plan_auto',
+            nodeName: 'Leader 拆解派工',
+            kind: 'leader_plan',
+            status: 'failed',
+          ),
+        ],
+        modules: [
+          WishModule(
+            id: 'audio_core',
+            title: '音频核心引擎',
+            ownerRole: 'coder',
+            assignReason: '核心开发擅长 Web Audio 状态管理',
+            workerPrompt: '请基于 Web Audio API 实现播放、暂停与实时频谱分析。',
+            status: 'pending',
+          ),
+        ],
+      ),
+    ];
+    store.openBuild('w-live-1');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Leader 流程编排依据'), findsOneWidget);
+    expect(find.text('从断点重试'), findsOneWidget);
+    expect(find.text('Leader 编写的 Worker 专属提示词'), findsOneWidget);
+    expect(find.text('编辑提示词'), findsOneWidget);
+  });
+}

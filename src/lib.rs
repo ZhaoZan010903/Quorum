@@ -1,0 +1,9 @@
+pub mod discovery;
+pub mod engine;
+pub mod git;
+pub mod model;
+pub mod registry;
+pub mod runner;
+pub mod server;
+pub mod store;
+pub mod worktree;

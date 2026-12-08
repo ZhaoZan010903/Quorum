@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="q-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#191c24"/>
+      <stop offset="100%" stop-color="#0f1116"/>
+    </linearGradient>
+    <linearGradient id="q-teal" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#q-bg)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+  <!-- Upper-left white concentric council arcs -->
+  <path d="M 17.83 43.89 A 18.5 18.5 0 0 1 43.89 17.83" stroke="#fafafa" stroke-width="4.8" stroke-linecap="butt"/>
+  <path d="M 22.39 39.51 A 12.2 12.2 0 0 1 39.51 22.39" stroke="#fafafa" stroke-width="4.2" stroke-linecap="butt"/>
+  <!-- Lower-right ocean-teal concentric arcs + decisive Q tail -->
+  <path d="M 46.17 20.11 A 18.5 18.5 0 0 1 20.11 46.17" stroke="url(#q-teal)" stroke-width="4.8" stroke-linecap="butt"/>
+  <path d="M 41.61 24.49 A 12.2 12.2 0 0 1 24.49 41.61" stroke="url(#q-teal)" stroke-width="4.2" stroke-linecap="butt"/>
+  <line x1="44.2" y1="44.2" x2="50.4" y2="50.4" stroke="url(#q-teal)" stroke-width="5.2" stroke-linecap="butt"/>
+</svg>

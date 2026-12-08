@@ -1,0 +1,22 @@
+name: quorum_app
+description: "Quorum (共议) — Multi-AI Roundtable Consensus & Collaborative ADE (Flutter Native Desktop)"
+publish_to: 'none'
+version: 6.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  web_socket_channel: ^3.0.1
+  flutter_markdown_plus: ^1.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
