@@ -5,7 +5,7 @@ import '../state/quorum_store.dart';
 import '../theme/quorum_theme.dart';
 import 'emil_motion.dart';
 
-/// Orca-inspired Resizable Right Engineering Drawer:
+/// Resizable Right Engineering Drawer:
 /// 原始流 | 本地终端 | Git 变更 (+ 批注回发 AI) | Worktrees 沙箱 | AGENTS.md
 class EngineeringDrawer extends StatefulWidget {
   const EngineeringDrawer({super.key, required this.store});
@@ -498,7 +498,7 @@ class _EngineeringDrawerState extends State<EngineeringDrawer> {
                   ),
           ),
           const SizedBox(height: 8),
-          // Orca-style File-Scoped Diff Review Feedback -> Send straight back to AI
+          // File-scoped Diff review feedback -> send straight back to workflow
           Row(
             children: [
               Expanded(
@@ -622,7 +622,7 @@ class _EngineeringDrawerState extends State<EngineeringDrawer> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Orca 风格隔离工作区：每个并行 Agent 可在独立 Git 分支与目录编码，互不覆盖。',
+            'Git Worktree 隔离工作区：每个并行任务可在独立分支与目录编码，互不覆盖。',
             style: TextStyle(fontSize: 11.5, color: c.textSecondary),
           ),
           const SizedBox(height: 8),

@@ -129,7 +129,7 @@
       基于 <code>tao + wry</code> 取消丑陋的双层标题栏，动态调用 <code>dwmapi.dll</code> 启用 Windows 11 原生圆角（<code>DWMWCP_ROUND</code>）、柔和投影与深浅色同步。40px 单层顶栏支持拖动、双击最大化与原生比例 <code>─ □ ×</code> 控制键。
     </td>
     <td width="50%" valign="top">
-      <h4>🧰 Orca 方向工程抽屉 & Diff 回发</h4>
+      <h4>🧰 工程抽屉 & Diff 批注回发</h4>
       可拖拽右侧工程抽屉集成 <b>原始流 · 本地 PowerShell 终端 · Git Diff（支持写批注一键回发给 AI 修复）· Git Worktree 隔离沙箱 · <code>AGENTS.md</code> 实时编辑</b>，全屏 <code>Ctrl+K</code> 零延迟直达任意命令。
     </td>
   </tr>

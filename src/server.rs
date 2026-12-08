@@ -153,7 +153,7 @@ pub fn build_router(state: Arc<AppServerState>) -> Router {
         .route("/api/roundtables/{id}/interject", post(api_interject_roundtable))
         .route("/api/roundtables/{id}/conclude", post(api_conclude_roundtable))
         .route("/api/roundtables/{id}/cancel", post(api_cancel_roundtable))
-        // Live Embedded HTTP Preview Server (with optional Orca-style ?design=1 element inspector)
+        // Live Embedded HTTP Preview Server (with optional ?design=1 element inspector)
         .route("/preview/{wish_id}", get(preview_wish_index))
         .route("/preview/{wish_id}/", get(preview_wish_index))
         .route("/preview/{wish_id}/{*file}", get(preview_wish_asset))

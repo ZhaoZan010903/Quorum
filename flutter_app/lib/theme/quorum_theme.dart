@@ -26,7 +26,7 @@ abstract final class QuorumMotion {
   /// Strong ease-in-out for on-screen morphing and movement.
   static const Curve easeInOut = Cubic(0.77, 0.0, 0.175, 1.0);
 
-  /// iOS / Orca-style smooth drawer glide curve.
+  /// Smooth drawer glide curve.
   static const Curve drawer = Cubic(0.32, 0.72, 0.0, 1.0);
 
   static const Duration press = Duration(milliseconds: 110);

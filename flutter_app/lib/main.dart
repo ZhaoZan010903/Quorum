@@ -386,7 +386,7 @@ class _QuorumShellState extends State<QuorumShell> {
     return child;
   }
 
-  /// Orca-Style Resizable Unified Fleet Sidebar
+  /// Resizable Unified Fleet Sidebar
   Widget _buildFleetSidebar(
       BuildContext context, QuorumColors c, QuorumStore s) {
     final q = s.searchQuery.trim().toLowerCase();

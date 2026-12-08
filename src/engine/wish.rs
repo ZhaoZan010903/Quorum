@@ -25,7 +25,7 @@ pub struct StartWishInput {
     pub output_base_dir: String,
     #[serde(default)]
     pub use_existing_dir: bool,
-    /// When true and output_base_dir is a Git repo, automatically creates an isolated Git Worktree sandbox (Orca workflow).
+    /// When true and output_base_dir is a Git repo, automatically creates an isolated Git Worktree sandbox.
     #[serde(default)]
     pub use_worktree: bool,
     #[serde(default = "default_true")]
@@ -1287,7 +1287,7 @@ fn prepare_wish_directory(
         format!("{}-{}", slug, short_id)
     };
 
-    // Orca-aligned isolated Git Worktree sandbox directly on the active Git repository!
+    // Isolated Git Worktree sandbox directly on the active Git repository!
     if input.use_worktree && !input.output_base_dir.trim().is_empty() {
         let base_str = base.to_string_lossy().to_string();
         if let Ok(wt) = worktree::create(&base_str, &wt_label) {
