@@ -298,7 +298,6 @@ class _QuorumShellState extends State<QuorumShell> {
             label: '工作流',
             tooltip: '自由编排 DAG 流程图、并行分支、节点颗粒度与模板库',
             active: s.activeNav == QuorumNav.workflow,
-            badge: s.buildDraftNodes.where((n) => n.enabled).length,
             onTap: s.openWorkflow,
           ),
           _railButton(
@@ -307,7 +306,6 @@ class _QuorumShellState extends State<QuorumShell> {
             label: '团队',
             tooltip: '管理多套独立团队（团队 1 / 团队 2）、Leader 与 Workers 编制',
             active: s.activeNav == QuorumNav.team,
-            badge: s.buildDraftTeam.length,
             onTap: s.openTeam,
           ),
           const Spacer(),
@@ -389,8 +387,8 @@ class _QuorumShellState extends State<QuorumShell> {
             ),
             if (badge > 0)
               Positioned(
-                top: 2,
-                right: 2,
+                top: -2,
+                right: -2,
                 child: Container(
                   constraints: const BoxConstraints(minWidth: 16),
                   height: 16,
@@ -399,6 +397,7 @@ class _QuorumShellState extends State<QuorumShell> {
                   decoration: BoxDecoration(
                     color: accentBadge ? c.brandTeal : c.inkBtn,
                     borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: c.bgRail, width: 1.5),
                   ),
                   child: Text(
                     '$badge',

@@ -34,6 +34,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   int _runViewTab = 0; // 0=节点详情, 1=思维链, 2=全过程记录, 3=交付文件
   String _selectedRunNodeId = '';
   String _stageFilterRole = '';
+  String _selectedTaskId = '';
   String _focusedRoundtableMsgId = '';
   String _feedCategory = 'all'; // all | green | debate | consensus
   bool _expandDagGraph = false;
@@ -899,10 +900,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
 
     return Column(
       children: [
-        // Top Run Header
+        // Unified Calm Orca Run Header (Title + Status + View Switcher + Actions in 1 clean bar)
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(22, 11, 22, 11),
+          padding: const EdgeInsets.fromLTRB(18, 9, 18, 9),
           decoration: BoxDecoration(
             color: c.bgSurface,
             border: Border(bottom: BorderSide(color: c.border)),
@@ -911,7 +912,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 10,
-            runSpacing: 8,
+            runSpacing: 7,
             children: [
               Wrap(
                 spacing: 8,
@@ -921,15 +922,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   QuorumStatusDot(
                       color: statusColorFor(run.status, c),
                       pulse: isRunning,
-                      size: 8),
+                      size: 7.5),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
+                    constraints: const BoxConstraints(maxWidth: 260),
                     child: Text(
                       run.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: QuorumType.body,
                           fontWeight: FontWeight.w600,
                           color: c.textPrimary),
                     ),
@@ -938,30 +939,17 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                       label: runStatusLabel(run.status),
                       bg: statusColorFor(run.status, c).withValues(alpha: 0.12),
                       fg: statusColorFor(run.status, c)),
-                  QuorumPill(
-                    label: run.workflowMode == 'leader_auto'
-                        ? (run.workflowName.isNotEmpty
-                            ? 'Leader 自主规划 · ${run.workflowName}'
-                            : 'Leader 自主规划')
-                        : (run.workflowName.isNotEmpty
-                            ? run.workflowName
-                            : '自定义流程'),
-                    bg: run.workflowMode == 'leader_auto'
-                        ? c.brandTealSoft
-                        : c.bgSubtle,
-                    fg: run.workflowMode == 'leader_auto'
-                        ? c.brandTeal
-                        : c.textSecondary,
+                  QuorumSegmentedControl<int>(
+                    value: _runViewTab,
+                    compact: true,
+                    items: [
+                      const (value: 0, label: '指挥台'),
+                      (value: 1, label: '思维链 (${run.workflowNodes.length})'),
+                      (value: 2, label: '全过程 (${run.messages.length})'),
+                      (value: 3, label: '交付 (${run.deliverableFiles.length})'),
+                    ],
+                    onChanged: (v) => setState(() => _runViewTab = v),
                   ),
-                  QuorumPill(label: '迭代 #${run.iteration}', mono: true),
-                  if (run.worktreeBranch.isNotEmpty)
-                    QuorumPill(
-                      label: run.worktreeBranch,
-                      icon: Icons.call_split_rounded,
-                      bg: c.brandTealSoft,
-                      fg: c.brandTeal,
-                      mono: true,
-                    ),
                 ],
               ),
               Wrap(
@@ -1196,7 +1184,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         if (run.error.isNotEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
             color: c.dangerSoft,
             child: Text(
               '执行异常：${run.error}',
@@ -1204,43 +1192,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
             ),
           ),
 
-        // Detail Tab Switcher
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(22, 9, 22, 9),
-          decoration: BoxDecoration(
-            color: c.bgSurface,
-            border: Border(bottom: BorderSide(color: c.border)),
-          ),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
-            children: [
-              QuorumSegmentedControl<int>(
-                value: _runViewTab,
-                compact: true,
-                items: [
-                  const (value: 0, label: '节点详情'),
-                  (value: 1, label: '思维链 (${run.workflowNodes.length})'),
-                  (value: 2, label: '全过程记录 (${run.messages.length})'),
-                  (value: 3, label: '交付文件 (${run.deliverableFiles.length})'),
-                ],
-                onChanged: (v) => setState(() => _runViewTab = v),
-              ),
-              if (run.projectDir.isNotEmpty)
-                Text(
-                  run.projectDir,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kMonoStyle.copyWith(fontSize: 11, color: c.textMuted),
-                ),
-            ],
-          ),
-        ),
-
-        // Main Detail Area
+        // Main Detail Area (zero redundant 4th tab bar!)
         Expanded(
           child: switch (_runViewTab) {
             0 => _buildNodeDetailPane(context, c, s, run),
@@ -1527,10 +1479,60 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
               : run.team;
           final filtered = _filterMessages(rtMsgs);
 
+          final selectedAgent = _stageFilterRole.isNotEmpty
+              ? run.team
+                  .where((m) => m.roleTitle == _stageFilterRole)
+                  .firstOrNull
+              : null;
+          final selectedAgentModules = selectedAgent != null
+              ? run.modules
+                  .where((mod) =>
+                      mod.ownerRole == selectedAgent.roleKey ||
+                      mod.ownerRole == selectedAgent.roleTitle)
+                  .toList()
+              : const <WishModule>[];
+
+          void handleSelectTask(String taskId) {
+            setState(() => _selectedTaskId = taskId);
+            if (taskId.startsWith('node:')) {
+              final nid = taskId.substring(5);
+              if (run.workflowNodes.any((n) => n.id == nid)) {
+                setState(() {
+                  _selectedRunNodeId = nid;
+                  _stageFilterRole = '';
+                });
+              }
+            } else if (taskId.startsWith('mod:')) {
+              final mid = taskId.substring(4);
+              final mod = run.modules.where((m) => m.id == mid).firstOrNull;
+              if (mod != null) {
+                final owner = run.team
+                    .where((t) =>
+                        t.roleKey == mod.ownerRole ||
+                        t.roleTitle == mod.ownerRole)
+                    .firstOrNull;
+                if (owner != null) {
+                  setState(() => _stageFilterRole = owner.roleTitle);
+                }
+              }
+            }
+          }
+
           final feedBody = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionHeading(c, '${node.name} · 多轮圆桌讨论、亮绿灯共识与 Leader 拍板'),
+              if (selectedAgent != null) ...[
+                _buildSelectedAgentHeader(
+                  context,
+                  c,
+                  s,
+                  run,
+                  selectedAgent,
+                  selectedAgentModules,
+                ),
+                const SizedBox(height: 12),
+              ] else
+                _sectionHeading(c, '${node.name} · 通信记录与独立思考流'),
               if (!split) ...[
                 const SizedBox(height: 8),
                 if (s.aiChanTheaterMode && cast.isNotEmpty)
@@ -1539,9 +1541,14 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                     allTeam: run.team,
                     messages: rtMsgs,
                     runStatus: run.status,
+                    modules: run.modules,
+                    workflowNodes: run.workflowNodes,
+                    nodeRuns: run.nodeRuns,
                     selectedRoleTitle: _stageFilterRole,
+                    selectedTaskId: _selectedTaskId,
                     focusedMessageId: _focusedRoundtableMsgId,
                     onSelectRole: (r) => setState(() => _stageFilterRole = r),
+                    onSelectTask: handleSelectTask,
                     onClearFocusMessage: () =>
                         setState(() => _focusedRoundtableMsgId = ''),
                   )
@@ -1586,15 +1593,16 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           );
 
           if (split && cast.isNotEmpty) {
-            final stageW =
-                (box.maxWidth * 0.48).clamp(350.0, 560.0);
+            final stageW = box.maxWidth >= 900
+                ? (box.maxWidth * 0.50).clamp(420.0, 620.0)
+                : (box.maxWidth * 0.45).clamp(300.0, 420.0);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
                   width: stageW,
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 20),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 14, 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1603,10 +1611,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                           allTeam: run.team,
                           messages: rtMsgs,
                           runStatus: run.status,
+                          modules: run.modules,
+                          workflowNodes: run.workflowNodes,
+                          nodeRuns: run.nodeRuns,
                           selectedRoleTitle: _stageFilterRole,
+                          selectedTaskId: _selectedTaskId,
                           focusedMessageId: _focusedRoundtableMsgId,
                           onSelectRole: (r) =>
                               setState(() => _stageFilterRole = r),
+                          onSelectTask: handleSelectTask,
                           onClearFocusMessage: () =>
                               setState(() => _focusedRoundtableMsgId = ''),
                         ),
@@ -1627,7 +1640,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 Container(width: 1, color: c.border),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 18, 24),
                     child: feedBody,
                   ),
                 ),
@@ -1774,6 +1787,113 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSelectedAgentHeader(
+    BuildContext context,
+    QuorumColors c,
+    QuorumStore s,
+    WishRun run,
+    WishTeamMember agent,
+    List<WishModule> agentModules,
+  ) {
+    final p = AiChanRegistry.forMember(agent, team: run.team);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+      decoration: BoxDecoration(
+        color: c.bgSurface,
+        borderRadius: BorderRadius.circular(QuorumRadius.md),
+        border: Border.all(color: c.borderStrong),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AiChanAvatar(
+                profile: p,
+                mood: AiChanRegistry.idleMoodForMember(agent),
+                size: 38,
+                highlighted: true,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (agent.isLeader)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: c.warning
+                                  .withValues(alpha: isDark ? 0.22 : 0.14),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                  color: c.warning.withValues(alpha: 0.45)),
+                            ),
+                            child: Text(
+                              '★ LEADER',
+                              style: kMonoStyle.copyWith(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: c.warning,
+                              ),
+                            ),
+                          ),
+                        Text(
+                          agent.roleTitle,
+                          style: TextStyle(
+                            fontSize: QuorumType.control,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${p.name} · ${agent.providerId} / ${agent.model.isNotEmpty ? agent.model : '默认'}',
+                      style: kMonoStyle.copyWith(
+                          fontSize: 10.5, color: c.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              QuorumButton(
+                label: '返回全员',
+                icon: Icons.close_rounded,
+                compact: true,
+                style: QuorumButtonStyle.ghost,
+                onTap: () => setState(() => _stageFilterRole = ''),
+              ),
+            ],
+          ),
+          if (agentModules.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Divider(height: 1, color: c.border),
+            const SizedBox(height: 8),
+            Text(
+              '认领的拆分任务 (${agentModules.length})',
+              style: TextStyle(
+                fontSize: QuorumType.badge,
+                fontWeight: FontWeight.w700,
+                color: c.textMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final mod in agentModules)
+              _buildModuleCard(context, c, s, run, mod),
+          ],
+        ],
+      ),
     );
   }
 
@@ -2736,6 +2856,25 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            if (isLeaderMsg)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5.5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: c.warning.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                      color: c.warning.withValues(alpha: 0.42)),
+                                ),
+                                child: Text(
+                                  '★ LEADER',
+                                  style: kMonoStyle.copyWith(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.warning,
+                                  ),
+                                ),
+                              ),
                             Text(m.roleTitle,
                                 style: TextStyle(
                                     fontSize: QuorumType.control,
