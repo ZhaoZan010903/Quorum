@@ -50,6 +50,7 @@ class QuorumStore extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.light;
   bool includeAgentsMdByDefault = true;
+  bool aiChanTheaterMode = true;
 
   // Navigation & layout
   QuorumNav activeNav = QuorumNav.workbench;
@@ -207,6 +208,11 @@ class QuorumStore extends ChangeNotifier {
       }
     }
     scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  void toggleAiChanTheaterMode() {
+    aiChanTheaterMode = !aiChanTheaterMode;
     notifyListeners();
   }
 

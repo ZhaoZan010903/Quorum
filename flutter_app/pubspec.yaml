@@ -1,7 +1,7 @@
 name: quorum_app
 description: "Quorum (共议) — Multi-AI Roundtable Consensus & Collaborative ADE (Flutter Native Desktop)"
 publish_to: 'none'
-version: 6.0.0+1
+version: 6.2.0+1
 
 environment:
   sdk: ^3.10.0
@@ -20,3 +20,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/aichan/claude/
+    - assets/aichan/gemini/
+    - assets/aichan/gpt/
+    - assets/aichan/deepseek/
+    - assets/aichan/grok/
+    - assets/aichan/qwen/
+    - assets/aichan/glm/
+    - assets/aichan/kimi/
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Geist-Bold.ttf
+          weight: 700

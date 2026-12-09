@@ -40,6 +40,17 @@ abstract final class QuorumMotion {
   static const Duration toast = Duration(milliseconds: 250);
 }
 
+/// Strict 6-step Integer Type Scale (inspired by Orca's AST-enforced typography rules).
+/// Eliminates blurry fractional pixel sizes (10.6 / 11.4 / 12.5) on Windows DPI displays.
+abstract final class QuorumType {
+  static const double display = 22.0; // Page & task titles (w700)
+  static const double title = 16.0;   // Section & charter headers (w600)
+  static const double body = 14.0;    // Primary prose, Markdown bubbles, inputs (w400)
+  static const double control = 13.0; // Buttons, node titles, sidebar items (w500)
+  static const double caption = 12.0; // Secondary metadata, timestamps, code (w400)
+  static const double badge = 11.0;   // Floor size: micro pills & badges only (w600)
+}
+
 @immutable
 class QuorumColors extends ThemeExtension<QuorumColors> {
   const QuorumColors({
@@ -217,8 +228,10 @@ ThemeData buildQuorumTheme(Brightness brightness) {
   final isDark = brightness == Brightness.dark;
   final c = isDark ? QuorumColors.dark : QuorumColors.light;
   const fontFallback = <String>[
+    'Noto Sans SC',
+    'HarmonyOS Sans SC',
+    'MiSans',
     'Segoe UI Variable',
-    'Segoe UI',
     'Microsoft YaHei UI',
     'PingFang SC',
   ];
@@ -227,7 +240,7 @@ ThemeData buildQuorumTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     scaffoldBackgroundColor: c.bgApp,
-    fontFamily: 'Segoe UI Variable',
+    fontFamily: 'Geist',
     fontFamilyFallback: fontFallback,
     colorScheme: ColorScheme(
       brightness: brightness,
@@ -267,30 +280,43 @@ ThemeData buildQuorumTheme(Brightness brightness) {
     ),
     textTheme: TextTheme(
       headlineSmall: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.35,
+        fontSize: QuorumType.display,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.45,
+        height: 1.35,
         color: c.textPrimary,
       ),
       titleMedium: TextStyle(
-        fontSize: 14,
+        fontSize: QuorumType.title,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.15,
+        letterSpacing: -0.2,
+        height: 1.4,
+        color: c.textPrimary,
+      ),
+      titleSmall: TextStyle(
+        fontSize: QuorumType.control,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
         color: c.textPrimary,
       ),
       bodyMedium: TextStyle(
-        fontSize: 13,
-        height: 1.5,
+        fontSize: QuorumType.body,
+        height: 1.62,
         color: c.textPrimary,
       ),
       bodySmall: TextStyle(
-        fontSize: 12,
-        height: 1.4,
+        fontSize: QuorumType.caption,
+        height: 1.5,
         color: c.textSecondary,
       ),
-      labelSmall: TextStyle(
-        fontSize: 11,
+      labelMedium: TextStyle(
+        fontSize: QuorumType.control,
         fontWeight: FontWeight.w500,
+        color: c.textPrimary,
+      ),
+      labelSmall: TextStyle(
+        fontSize: QuorumType.badge,
+        fontWeight: FontWeight.w600,
         letterSpacing: 0.15,
         color: c.textMuted,
       ),
@@ -301,7 +327,13 @@ ThemeData buildQuorumTheme(Brightness brightness) {
 
 const TextStyle kMonoStyle = TextStyle(
   fontFamily: 'Cascadia Code',
-  fontFamilyFallback: ['JetBrains Mono', 'Consolas', 'monospace'],
+  fontFamilyFallback: [
+    'JetBrains Mono',
+    'Cascadia Mono',
+    'Consolas',
+    'Noto Sans SC',
+    'monospace',
+  ],
 );
 
 const List<FontFeature> kTabularNums = [FontFeature.tabularFigures()];

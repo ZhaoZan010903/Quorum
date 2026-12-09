@@ -19,10 +19,10 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Rust-Engine%20%2B%20Win11%20DWM-090D16?style=for-the-badge&logo=rust&logoColor=2DD4BF" alt="Rust" />
-    <img src="https://img.shields.io/badge/Flutter-3.50%20Embedded%20UI-090D16?style=for-the-badge&logo=flutter&logoColor=38BDF8" alt="Flutter" />
-    <img src="https://img.shields.io/badge/Bundle-Single%20Quorum.exe-090D16?style=for-the-badge&logo=windows11&logoColor=5EEAD4" alt="Single Binary" />
-    <img src="https://img.shields.io/badge/Verified-19%20Rust%20%2B%205%20Flutter-090D16?style=for-the-badge&logo=checkmarx&logoColor=34D399" alt="Tests Passing" />
+    <img src="https://img.shields.io/badge/Rust-Headless%20Engine-090D16?style=for-the-badge&logo=rust&logoColor=2DD4BF" alt="Rust" />
+    <img src="https://img.shields.io/badge/Flutter-3.50%20Native%20Win32-090D16?style=for-the-badge&logo=flutter&logoColor=38BDF8" alt="Flutter" />
+    <img src="https://img.shields.io/badge/Zero%20WebView2-Pure%20Impeller%20UI-090D16?style=for-the-badge&logo=windows11&logoColor=5EEAD4" alt="Native Desktop" />
+    <img src="https://img.shields.io/badge/Verified-20%20Rust%20%2B%207%20Flutter-090D16?style=for-the-badge&logo=checkmarx&logoColor=34D399" alt="Tests Passing" />
   </p>
 </div>
 
@@ -65,7 +65,7 @@
 
 ## 🧠 双模式工作流引擎
 
-主界面只留一个极简的一句话许愿框，所有编排与硬核配置全部收进 **5 页签设置中心**。底层由 Rust 驱动的双模式引擎支持两种完全不同的掌控感：
+主界面围绕 **工作台 · 工作流 · 团队 · 设置** 四大原生视图与一体式极简外壳卡片展开；内置 **AI 娘圆桌立绘剧场**（可一键切换为极简模式），让多 AI 角色以拟人化立绘、实时表情与消息光弧在圆桌上真实交锋。底层由纯无头 Rust 引擎驱动双模式工作流：
 
 <div align="center">
   <img src="./assets/workflow-blueprint.svg" alt="Quorum Dual-Mode Orchestration Graph" width="100%" />
@@ -110,7 +110,7 @@
 | **`02`** | **CLI 和 HTTP API 绝不混为一谈** | **本地 Agent CLI**（直接改文件、跑测试、调用官方插件/MCP）与 **模型 HTTP API**（OpenAI / Anthropic / DeepSeek / Ollama 纯推理）在设置与选择器里彻底分家，清清楚楚。 |
 | **`03`** | **PowerShell 不是大模型** | 命令行终端不配冒充 AI 混进模型下拉框。PowerShell 只老老实实待在右侧「工程抽屉」里干构建、测脚本和 Git 的活。 |
 | **`04`** | **Leader 不当复读机** | 真正的 Leader 不只是把你的原话转发给 Workers，而是汇总圆桌共识、定好接口契约，按每位成员的特长写好专属开发提示词并盯到 QA 通过。 |
-| **`05`** | **绝不给用户甩一堆碎包** | 不搞 `Quorum.exe` + `quorum_engine.exe` 双包，也不拖个松散的 `web/` 文件夹。Flutter 离线前端直接通过 `rust-embed` 焊进同一个 `Quorum.exe`，双击即跑。 |
+| **`05`** | **纯原生桌面端，告别 WebView2 与黑框** | 彻底剥离 WebView2，采用原生 Flutter Windows Desktop (`Quorum.exe`) 搭配零窗口无头 Rust 引擎 (`quorum_engine.exe`，`PE Subsystem=2`)，Win11 DWM 原生圆角无边框外壳 + 宿主进程看门狗，双击即开、关窗即退。 |
 
 ---
 
@@ -125,53 +125,53 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>🪟 Win11 原生一体化无边框壳</h4>
-      基于 <code>tao + wry</code> 取消丑陋的双层标题栏，动态调用 <code>dwmapi.dll</code> 启用 Windows 11 原生圆角（<code>DWMWCP_ROUND</code>）、柔和投影与深浅色同步。40px 单层顶栏支持拖动、双击最大化与原生比例 <code>─ □ ×</code> 控制键。
+      <h4>🪟 纯原生 Flutter Win11 无边框外壳 & 质感排版</h4>
+      彻底去掉 WebView2，采用 Flutter Windows 原生 C++ Runner + <code>dwmapi.dll</code> 启用 Win11 圆角（<code>DWMWCP_ROUND</code>）与单层 42px 顶栏；采用一体式 Shell Card 外壳容器与 <b>Geist + Noto Sans SC</b> 6 阶严格字号体系。
     </td>
     <td width="50%" valign="top">
-      <h4>🧰 工程抽屉 & Diff 批注回发</h4>
-      可拖拽右侧工程抽屉集成 <b>原始流 · 本地 PowerShell 终端 · Git Diff（支持写批注一键回发给 AI 修复）· Git Worktree 隔离沙箱 · <code>AGENTS.md</code> 实时编辑</b>，全屏 <code>Ctrl+K</code> 零延迟直达任意命令。
+      <h4>🎭 AI 娘圆桌剧场 & 自由 DAG 编排</h4>
+      内置 8 位 AI 拟人化角色立绘与 5 种实时情绪表情（发言聚光灯、消息飞行光弧、多轮圆桌绿灯表决、4 分类筛选与长发言折叠），并与自由流程图节点头像、独立多团队编排深度联动；顶栏支持一键切换「<b>AI娘剧场 / 极简模式</b>」。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>🎛️ 模型与思考强度彻底解耦</h4>
-      自动把 <code>model-high / xhigh</code> 等混杂命名拆回纯净模型 + 独立思考强度，支持为每个角色独立勾选官方插件/MCP 与读写权限，默认折叠未安装配方拒绝下拉菜单刷屏。
+      <h4>🧰 工程抽屉 & Diff 批注回发</h4>
+      可拖拽右侧工程抽屉集成 <b>原始流 · 本地 PowerShell 终端 · Git Diff（支持写批注一键回发给 AI 修复）· Git Worktree 隔离沙箱 · <code>AGENTS.md</code> 实时编辑</b>，全屏 <code>Ctrl+K</code> 零延迟直达任意命令。
     </td>
     <td width="50%" valign="top">
-      <h4>📦 23.4 MB 一体化单包直出</h4>
-      Rust 引擎（<code>tokio + axum + reqwest + notify</code>）+ WebView2 桌面壳 + 离线 Flutter 3.50 前端全部编进单个 <code>dist/Quorum.exe</code>，脱离源码目录照样零配置运行。
+      <h4>⚡ 零黑框原生双引擎架构</h4>
+      纯原生 <code>Quorum.exe</code>（Flutter GPU 渲染）+ 零窗口 <code>quorum_engine.exe</code>（<code>tokio + axum + reqwest + notify</code>，<code>#windows_subsystem = "windows"</code> + Win32 父进程看门狗），无黑框弹窗、离线零依赖运行。
     </td>
   </tr>
 </table>
 
 ---
 
-## 🛠️ 30 秒从源码打出单包
+## 🛠️ 一键构建纯原生 Windows 桌面端
 
 ```powershell
 # 1. 克隆仓库
 git clone https://github.com/ZhaoZan010903/Quorum.git
 cd Quorum
 
-# 2. 一键完成全量静态检查 + 24 项自动化测试 + 裁剪内嵌 Flutter + 编译单一 dist\Quorum.exe
+# 2. 一键完成全量静态检查 + 自动化测试 + 编译原生 dist\Quorum.exe 与无头 dist\quorum_engine.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-双击生成的 **`dist\Quorum.exe`** 即可启动桌面端（Windows 10 / 11 x64，系统自带 Edge WebView2 Runtime）。
+双击生成的 **`dist\Quorum.exe`** 即可启动纯原生桌面端（Windows 10 / 11 x64，无需 WebView2，无黑框弹窗）。
 
 <details>
-<summary><strong>💻 附带命令行模式（点击展开：CLI 探测 / 无头 Web 服务 / Sidecar）</strong></summary>
+<summary><strong>💻 附带引擎命令行模式（点击展开：CLI 探测 / 无头 Web 服务 / Sidecar）</strong></summary>
 
 ```powershell
 # 实时探测本机所有 AI CLI 的真实可用性、剩余订阅额度与官方插件（输出 JSON）
-.\dist\Quorum.exe --probe
+.\dist\quorum_engine.exe --probe
 
-# 无头本地 Web 控制台模式（用浏览器直接访问）
-.\dist\Quorum.exe --serve --port 8765
+# 无头本地 API 服务模式
+.\dist\quorum_engine.exe --serve --port 8765
 
-# Sidecar 引擎模式（供外部宿主通过 stdin/stdout 托管生命周期）
-.\dist\Quorum.exe --sidecar --port 0
+# Sidecar 引擎模式（由 Quorum.exe 自动以零黑框 + 握手文件 + 父进程看门狗托管）
+.\dist\quorum_engine.exe --sidecar --port 0
 ```
 
 </details>
@@ -182,24 +182,34 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```text
 Quorum/
 ├── src/
-│   ├── main.rs                  # 单一入口：Win11 无边框 DWM 桌面壳 + --probe / --serve / --sidecar
-│   ├── server.rs                # Axum REST + WebSocket 服务 + rust-embed 内嵌离线 Flutter 前端
-│   ├── model.rs                 # 统一领域模型（团队角色、自由工作流节点、SavedWishWorkflow 模板库）
+│   ├── main.rs                  # 纯无头 Rust 引擎入口（--probe / --serve / --sidecar + Win32 父进程看门狗）
+│   ├── server.rs                # Axum REST + WebSocket 服务
+│   ├── model.rs                 # 统一领域模型（团队库、自由工作流节点、SavedWishWorkflow 模板库）
 │   ├── discovery.rs             # CLI / HTTP API 真实可用性、额度与官方插件并发实测探针
 │   ├── registry.rs              # 数据驱动的多模型 CLI / HTTP 配方注册表（零写死解耦）
 │   ├── git.rs / worktree.rs     # Git Diff、文件实时监听、Worktree 隔离开发沙箱
 │   ├── engine/
-│   │   ├── wish_graph.rs        # 双模式引擎（Phase 0 自主编排 / 圆桌 / 同节点多人协作 / 回环 / 断点续跑）
+│   │   ├── wish_graph.rs        # 双模式引擎（并发首轮圆桌 / 绿灯表决 / Leader 终局拍板 / 回环 / 断点续跑）
 │   │   ├── wish.rs              # 任务生命周期、蓝图解析、静态引用检查、代码落盘与提示词下发
 │   │   └── ...                  # 圆桌、长链会话与引擎基础设施
 │   └── runner/                  # CLI（流式 NDJSON 解析与插件透传）、HTTP SSE、工程 Shell 执行器
-├── flutter_app/                 # Flutter 3.50.2 前端（工作台 / 5 页签设置中心 / 工程抽屉 / 命令面板）
+├── flutter_app/
+│   ├── lib/                     # 纯原生 Flutter 3.50.2 UI（工作台 / AI 娘剧场 / DAG 工作流 / 独立团队 / 抽屉）
+│   ├── assets/aichan/           # 8 位 AI 拟人化立绘与 5 情绪表情透明 PNG（48 张）
+│   ├── assets/fonts/            # Geist 英文字体（SIL OFL 1.1）
+│   └── windows/runner/          # Win11 DWM 原生圆角无边框壳 + MethodChannel 窗口桥接
 ├── assets/                      # 矢量品牌标识与自定义 SVG 架构视觉图
-├── embedded_web/                # 构建期自动同步的裁剪离线前端（编译进 Quorum.exe）
-└── build.ps1                    # 一键全检（Flutter + Clippy + Rust 单测）并打包单一 Quorum.exe
+└── build.ps1                    # 一键全检（Flutter + Clippy + Rust 单测）并构建 dist\ 原生包
 ```
 
 </details>
+
+---
+
+## 🎨 致谢与素材许可声明
+
+- **AI 拟人化角色立绘与表情素材**：源自开源素材集 [`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets)（角色原作主体为 **ZipZipPipe（胖次狐）**，二次整理采用 **CC BY-NC-SA 4.0** 非商业共享协议，仅用于非商业开源展示与交互体验，可在顶栏一键切换为无立绘「极简模式」）。
+- **字体**：拉丁与数字排印采用 Vercel 开源字体 **Geist**（SIL Open Font License 1.1），中文优先搭配系统原生 **Noto Sans SC / Segoe UI Variable**，等宽代码采用 **Cascadia Code**。
 
 ---
 

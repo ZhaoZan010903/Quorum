@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/quorum_models.dart';
 import '../state/quorum_store.dart';
 import '../theme/quorum_theme.dart';
+import '../widgets/ai_chan_registry.dart';
 import '../widgets/emil_motion.dart';
 import '../widgets/flowchart_canvas.dart';
 import 'connections_screen.dart';
@@ -681,6 +682,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         team: s.buildDraftTeam,
                         selectedNodeId: selectedNode?.id ?? '',
                         editable: true,
+                        showAiChan: s.aiChanTheaterMode,
                         onSelectNode: (n) {
                           s.selectedDraftNodeId = n.id;
                           s.touch();
@@ -1678,94 +1680,186 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Center(
                         child: Column(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: c.brandTealSoft,
-                                borderRadius:
-                                    BorderRadius.circular(QuorumRadius.sm),
-                                border: Border.all(
-                                    color: c.brandTeal.withValues(alpha: 0.45)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.workspace_premium_rounded,
-                                      size: 14, color: c.brandTeal),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Leader · ${leader.roleTitle}',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.brandTeal),
+                            // Leader Hero Badge with AI-chan Standing Portrait (when Theater Mode is on)
+                            Builder(
+                              builder: (ctx) {
+                                final lp = AiChanRegistry.forMember(leader,
+                                    team: team);
+                                final ltint = lp.accentFor(ctx);
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: ltint.withValues(alpha: 0.09),
+                                    borderRadius: BorderRadius.circular(
+                                        QuorumRadius.md),
+                                    border: Border.all(
+                                        color: ltint.withValues(alpha: 0.42)),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${leader.providerId}${leader.model.isNotEmpty ? ' / ${leader.model}' : ''}',
-                                    style: kMonoStyle.copyWith(
-                                        fontSize: 10.5,
-                                        color: c.textSecondary),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (workerEntries.isNotEmpty) ...[
-                              Container(width: 1.5, height: 14, color: c.borderFocus),
-                              Container(
-                                  width: (workerEntries.length * 145.0)
-                                      .clamp(120.0, 740.0),
-                                  height: 1.5,
-                                  color: c.borderFocus),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final entry in workerEntries)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: c.bgApp,
-                                        borderRadius: BorderRadius.circular(
-                                            QuorumRadius.sm),
-                                        border: Border.all(color: c.border),
-                                      ),
-                                      child: Row(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (s.aiChanTheaterMode) ...[
+                                        AiChanStandPortrait(
+                                            profile: lp, height: 64),
+                                        const SizedBox(width: 10),
+                                      ] else ...[
+                                        Icon(Icons.workspace_premium_rounded,
+                                            size: 16, color: ltint),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: BoxDecoration(
-                                              color: _parseHex(
-                                                  entry.$2.color, c.brandTeal),
-                                              shape: BoxShape.circle,
-                                            ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'Leader · ${leader.roleTitle}',
+                                                style: TextStyle(
+                                                    fontSize:
+                                                        QuorumType.control,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: ltint),
+                                              ),
+                                              if (s.aiChanTheaterMode) ...[
+                                                const SizedBox(width: 6),
+                                                QuorumPill(
+                                                  label: lp.name,
+                                                  bg: ltint.withValues(
+                                                      alpha: 0.14),
+                                                  fg: ltint,
+                                                ),
+                                              ],
+                                            ],
                                           ),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(height: 2),
                                           Text(
-                                            entry.$2.roleTitle,
-                                            style: TextStyle(
-                                              fontSize: 11.6,
-                                              fontWeight: FontWeight.w600,
-                                              color: c.textPrimary,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            entry.$2.model.isNotEmpty
-                                                ? entry.$2.model
-                                                : entry.$2.providerId,
+                                            '${leader.providerId}${leader.model.isNotEmpty ? ' / ${leader.model}' : ''}',
                                             style: kMonoStyle.copyWith(
-                                                fontSize: 10,
-                                                color: c.textMuted),
+                                                fontSize: QuorumType.badge,
+                                                color: c.textSecondary),
                                           ),
                                         ],
                                       ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                            if (workerEntries.isNotEmpty) ...[
+                              Container(
+                                  width: 1.5,
+                                  height: 14,
+                                  color: c.borderFocus),
+                              Container(
+                                  width: (workerEntries.length * 165.0)
+                                      .clamp(140.0, 780.0),
+                                  height: 1.5,
+                                  color: c.borderFocus),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  for (final entry in workerEntries)
+                                    Builder(
+                                      builder: (ctx) {
+                                        final wp = AiChanRegistry.forMember(
+                                            entry.$2,
+                                            team: team);
+                                        final wtint = wp.accentFor(ctx);
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: c.bgApp,
+                                            borderRadius: BorderRadius.circular(
+                                                QuorumRadius.md),
+                                            border: Border.all(
+                                              color: s.aiChanTheaterMode
+                                                  ? wtint.withValues(alpha: 0.3)
+                                                  : c.border,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (s.aiChanTheaterMode) ...[
+                                                AiChanAvatar(
+                                                  profile: wp,
+                                                  mood: AiChanMood.calm,
+                                                  size: 36,
+                                                ),
+                                                const SizedBox(width: 9),
+                                              ] else ...[
+                                                Container(
+                                                  width: 7,
+                                                  height: 7,
+                                                  decoration: BoxDecoration(
+                                                    color: _parseHex(
+                                                        entry.$2.color,
+                                                        c.brandTeal),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 7),
+                                              ],
+                                              Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Text(
+                                                        entry.$2.roleTitle,
+                                                        style: TextStyle(
+                                                          fontSize: QuorumType
+                                                              .caption,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: c.textPrimary,
+                                                        ),
+                                                      ),
+                                                      if (s.aiChanTheaterMode) ...[
+                                                        const SizedBox(
+                                                            width: 5),
+                                                        Text(
+                                                          wp.name,
+                                                          style: TextStyle(
+                                                            fontSize:
+                                                                QuorumType
+                                                                    .badge,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            color: wtint,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 1),
+                                                  Text(
+                                                    entry.$2.model.isNotEmpty
+                                                        ? entry.$2.model
+                                                        : entry.$2.providerId,
+                                                    style: kMonoStyle.copyWith(
+                                                        fontSize:
+                                                            QuorumType.badge,
+                                                        color: c.textMuted),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
                                     ),
                                 ],
                               ),
@@ -2154,6 +2248,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Divider(height: 22, color: c.border),
                     _settingRow(
                       c,
+                      title: 'AI 娘立绘剧场模式',
+                      subtitle:
+                          '在圆桌会议、DAG 工作流与团队编制中展示 AI 娘立绘、实时表情差分与消息飞行光束',
+                      trailing: QuorumSegmentedControl<bool>(
+                        value: s.aiChanTheaterMode,
+                        compact: true,
+                        items: const [
+                          (value: true, label: '立绘剧场'),
+                          (value: false, label: '极简模式'),
+                        ],
+                        onChanged: (v) {
+                          if (v != s.aiChanTheaterMode) {
+                            s.toggleAiChanTheaterMode();
+                          }
+                        },
+                      ),
+                    ),
+                    Divider(height: 22, color: c.border),
+                    _settingRow(
+                      c,
                       title: '默认交付目录模式',
                       subtitle: '启动新任务时的默认代码落盘方式',
                       trailing: QuorumSelect<String>(
@@ -2186,6 +2300,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? null
                             : () => s.api.openFolder(proj.path),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.bgSurface,
+                  borderRadius: BorderRadius.circular(QuorumRadius.md),
+                  border: Border.all(color: c.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('AI 娘角色素材致谢与许可',
+                        style: TextStyle(
+                            fontSize: QuorumType.control,
+                            fontWeight: FontWeight.w600,
+                            color: c.textPrimary)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '内置 AI 娘立绘与表情差分整理自开源项目 lmy414/ai-chan-sheets（原始角色设定主要来自 ZipZipPipe / 胖次狐），遵循 CC BY-NC-SA 4.0 非商业共享协议。英数字体采用 Geist（SIL OFL）。',
+                      style: TextStyle(
+                          fontSize: QuorumType.caption,
+                          height: 1.55,
+                          color: c.textSecondary),
                     ),
                   ],
                 ),

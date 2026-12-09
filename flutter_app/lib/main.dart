@@ -196,7 +196,9 @@ class _QuorumShellState extends State<QuorumShell> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          backgroundColor: c.bgApp,
+          // Orca-inspired unified Shell Frame background: rail, sidebar, and header sit flush on bgRail,
+          // while the primary workspace rises as one crisp rounded hairline Shell Card.
+          backgroundColor: c.bgRail,
           body: Stack(
             children: [
               Row(
@@ -208,11 +210,24 @@ class _QuorumShellState extends State<QuorumShell> {
                       children: [
                         _buildTopbar(context, c, s),
                         Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(child: _buildMainView(s)),
-                              EngineeringDrawer(store: s),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(6, 0, 8, 8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: c.bgApp,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(child: _buildMainView(s)),
+                                    EngineeringDrawer(store: s),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -759,12 +774,9 @@ class _QuorumShellState extends State<QuorumShell> {
 
     final isDesktop = DesktopWindowBridge.isDesktopHost;
     return Container(
-      height: 40,
+      height: 42,
       padding: EdgeInsets.only(left: 10, right: isDesktop ? 0 : 14),
-      decoration: BoxDecoration(
-        color: c.bgSurface,
-        border: Border(bottom: BorderSide(color: c.border)),
-      ),
+      color: c.bgRail,
       child: Row(
         children: [
           QuorumButton(
@@ -776,52 +788,55 @@ class _QuorumShellState extends State<QuorumShell> {
             onTap: s.toggleSidebar,
           ),
           const SizedBox(width: 6),
-          Flexible(
-            flex: 0,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: _WindowDragRegion(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    viewTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: c.textPrimary),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: _WindowDragRegion(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        viewTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: c.textPrimary),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                if (s.activeWorktreeBranch.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  QuorumPressable(
+                    onTap: () => s.openDrawer(DrawerTab.worktrees),
+                    child: QuorumPill(
+                      label: '沙箱 · ${s.activeWorktreeBranch}',
+                      icon: Icons.account_tree_outlined,
+                      bg: c.brandTealSoft,
+                      fg: c.brandTeal,
+                      mono: true,
+                    ),
+                  ),
+                ] else if (s.activeGit.isRepo) ...[
+                  const SizedBox(width: 8),
+                  QuorumPressable(
+                    onTap: () => s.openDrawer(DrawerTab.diff),
+                    child: QuorumPill(
+                      label:
+                          '${s.activeGit.branch}${s.activeGit.changedFiles.isNotEmpty ? ' · ${s.activeGit.changedFiles.length} 变更' : ' · 干净'}',
+                      icon: Icons.call_split_rounded,
+                      mono: true,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: _WindowDragRegion(child: SizedBox.expand()),
+                ),
+              ],
             ),
-          ),
-          if (s.activeWorktreeBranch.isNotEmpty) ...[
-            const SizedBox(width: 10),
-            QuorumPressable(
-              onTap: () => s.openDrawer(DrawerTab.worktrees),
-              child: QuorumPill(
-                label: '沙箱 · ${s.activeWorktreeBranch}',
-                icon: Icons.account_tree_outlined,
-                bg: c.brandTealSoft,
-                fg: c.brandTeal,
-                mono: true,
-              ),
-            ),
-          ] else if (s.activeGit.isRepo) ...[
-            const SizedBox(width: 10),
-            QuorumPressable(
-              onTap: () => s.openDrawer(DrawerTab.diff),
-              child: QuorumPill(
-                label:
-                    '${s.activeGit.branch}${s.activeGit.changedFiles.isNotEmpty ? ' · ${s.activeGit.changedFiles.length} 变更' : ' · 干净'}',
-                icon: Icons.call_split_rounded,
-                mono: true,
-              ),
-            ),
-          ],
-          const Expanded(
-            child: _WindowDragRegion(child: SizedBox.expand()),
           ),
           if (s.runningTotal > 0) ...[
             QuorumPill(
@@ -830,16 +845,16 @@ class _QuorumShellState extends State<QuorumShell> {
               bg: c.accentSoft,
               fg: c.accent,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
           ],
           if (!s.wsConnected) ...[
             QuorumPill(
-              label: '连接重连中...',
+              label: '重连中...',
               dotColor: c.warning,
               bg: c.warningSoft,
               fg: c.warning,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
           ],
           Tooltip(
             message: '查看并配置本地 CLI 可用性、订阅额度与模型 API',
@@ -878,6 +893,23 @@ class _QuorumShellState extends State<QuorumShell> {
                   ],
                 ),
               ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: s.aiChanTheaterMode
+                ? '当前：AI 娘立绘剧场模式（点击切换为极简模式）'
+                : '当前：极简模式（点击开启 AI 娘立绘剧场）',
+            child: QuorumButton(
+              label: s.aiChanTheaterMode ? 'AI娘剧场' : '极简模式',
+              icon: s.aiChanTheaterMode
+                  ? Icons.auto_awesome_rounded
+                  : Icons.view_agenda_outlined,
+              compact: true,
+              style: s.aiChanTheaterMode
+                  ? QuorumButtonStyle.secondary
+                  : QuorumButtonStyle.ghost,
+              onTap: s.toggleAiChanTheaterMode,
             ),
           ),
           const SizedBox(width: 6),

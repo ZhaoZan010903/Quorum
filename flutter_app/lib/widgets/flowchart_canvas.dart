@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/quorum_models.dart';
 import '../screens/settings_screen.dart';
 import '../theme/quorum_theme.dart';
+import 'ai_chan_registry.dart';
 import 'emil_motion.dart';
 
 /// True Visual Flowchart / DAG Canvas shared by BOTH:
@@ -19,6 +20,7 @@ class QuorumFlowchartCanvas extends StatefulWidget {
     required this.onSelectNode,
     this.nodeRuns = const [],
     this.editable = false,
+    this.showAiChan = true,
     this.onAddParallelBranch,
     this.onAddDownstream,
     this.onAddNewNode,
@@ -30,6 +32,7 @@ class QuorumFlowchartCanvas extends StatefulWidget {
   final ValueChanged<WishWorkflowNode> onSelectNode;
   final List<WishWorkflowNodeRun> nodeRuns;
   final bool editable;
+  final bool showAiChan;
   final ValueChanged<WishWorkflowNode>? onAddParallelBranch;
   final ValueChanged<WishWorkflowNode>? onAddDownstream;
   final VoidCallback? onAddNewNode;
@@ -40,8 +43,8 @@ class QuorumFlowchartCanvas extends StatefulWidget {
 
 class _QuorumFlowchartCanvasState extends State<QuorumFlowchartCanvas>
     with SingleTickerProviderStateMixin {
-  static const double _cardW = 212;
-  static const double _cardH = 104;
+  static const double _cardW = 224;
+  static const double _cardH = 112;
   static const double _ghostW = 148;
   static const double _colGap = 52;
   static const double _rowGap = 18;
@@ -531,29 +534,45 @@ class _QuorumFlowchartCanvasState extends State<QuorumFlowchartCanvas>
                   ],
                 ],
               ),
-              const SizedBox(height: 5),
-              // Node title
-              Text(
-                node.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.4,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2.5),
-              // Actors / live verdict
+              const SizedBox(height: 6),
+              // Node title + responsible AI-chan expression portrait(s)
               Expanded(
-                child: Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10.6,
-                    color: c.textSecondary,
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (widget.showAiChan && widget.team.isNotEmpty) ...[
+                      _buildNodeAiChanStack(node, st),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            node.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: QuorumType.control,
+                              fontWeight: FontWeight.w600,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: QuorumType.badge,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               // Bottom action / indicator row
@@ -650,6 +669,67 @@ class _QuorumFlowchartCanvasState extends State<QuorumFlowchartCanvas>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildNodeAiChanStack(WishWorkflowNode node, String status) {
+    final roleKeys = <String>[
+      if (node.participantRoles.isNotEmpty)
+        ...node.participantRoles
+      else if (node.assigneeRole.isNotEmpty)
+        node.assigneeRole
+      else if (node.kind == 'roundtable')
+        ...widget.team.map((m) => m.roleKey)
+      else if (widget.team.isNotEmpty)
+        widget.team.first.roleKey,
+    ];
+    final actors = <WishTeamMember>[];
+    for (final rk in roleKeys) {
+      final m = widget.team.where((x) => x.roleKey == rk).firstOrNull;
+      if (m != null && !actors.any((a) => a.roleKey == m.roleKey)) {
+        actors.add(m);
+      }
+      if (actors.length >= 2) break;
+    }
+    if (actors.isEmpty && widget.team.isNotEmpty) {
+      actors.add(widget.team.first);
+    }
+    final mood = AiChanRegistry.moodForStance(status);
+    if (actors.length == 1) {
+      return AiChanAvatar(
+        profile: AiChanRegistry.forMember(actors.first, team: widget.team),
+        mood: mood,
+        size: 32,
+        highlighted: status == 'running',
+      );
+    }
+    return SizedBox(
+      width: 44,
+      height: 32,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 2,
+            child: AiChanAvatar(
+              profile: AiChanRegistry.forMember(actors[0], team: widget.team),
+              mood: mood,
+              size: 28,
+            ),
+          ),
+          Positioned(
+            left: 16,
+            top: 2,
+            child: AiChanAvatar(
+              profile: AiChanRegistry.forMember(actors[1], team: widget.team),
+              mood: mood,
+              size: 28,
+              highlighted: status == 'running',
+            ),
+          ),
+        ],
       ),
     );
   }

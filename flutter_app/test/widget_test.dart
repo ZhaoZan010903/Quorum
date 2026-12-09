@@ -6,6 +6,8 @@ import 'package:quorum_app/screens/settings_screen.dart';
 import 'package:quorum_app/screens/workbench_screen.dart';
 import 'package:quorum_app/state/quorum_store.dart';
 import 'package:quorum_app/theme/quorum_theme.dart';
+import 'package:quorum_app/widgets/ai_chan_registry.dart';
+import 'package:quorum_app/widgets/ai_chan_theater.dart';
 import 'package:quorum_app/widgets/emil_motion.dart';
 import 'package:quorum_app/widgets/flowchart_canvas.dart';
 
@@ -635,18 +637,24 @@ void main() {
     expect(find.text('上游连线（相同上游将同步并行）'), findsOneWidget);
     expect(find.text('节点颗粒度'), findsOneWidget);
 
-    // 3. Tap verify_gate node -> judge criteria & fail routing inspector appear cleanly
+    // 3. Scroll & tap verify_gate node -> judge criteria & fail routing inspector appear cleanly
+    await tester.ensureVisible(find.text('质量检验与回环').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('质量检验与回环').first);
     await tester.pumpAndSettle();
     expect(find.text('判定条件'), findsOneWidget);
     expect(find.text('不通过处理'), findsOneWidget);
 
     // 4. Freely add custom nodes via 1-click palette, parallel branch, duplication & custom creator
+    await tester.ensureVisible(find.text('+ 专员协作'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('+ 专员协作'));
     await tester.pumpAndSettle();
     expect(store.buildDraftNodes.length, 5);
     expect(find.text('参与成员（可多选同节点协作）'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('+ 独立并行起点'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('+ 独立并行起点'));
     await tester.pumpAndSettle();
     expect(store.buildDraftNodes.length, 6);
@@ -689,6 +697,8 @@ void main() {
     await tester.tap(find.text('常规与外观').first);
     await tester.pumpAndSettle();
     expect(find.text('界面外观'), findsOneWidget);
+    expect(find.text('AI 娘立绘剧场模式'), findsOneWidget);
+    expect(find.textContaining('lmy414/ai-chan-sheets'), findsOneWidget);
 
     // 7. 1-click Back to Workbench and verify Ant Design X Welcome/Prompts + Live Run Monitor
     await tester.tap(find.text('返回工作台'));
@@ -773,9 +783,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Leader 流程编排依据'), findsOneWidget);
     expect(find.text('从断点重试'), findsOneWidget);
-    expect(find.text('圆桌绿灯表决台'), findsOneWidget);
+    // Default AI-chan Theater mode renders the Visual-Novel Roundtable Stage + CC-haha feed filters
+    expect(find.byType(AiChanRoundtableStage), findsOneWidget);
+    expect(find.text('AI 娘圆桌剧场 · 绿灯表决台'), findsOneWidget);
     expect(find.text('✦ Leader 终局总结与工程契约'), findsOneWidget);
     expect(find.text('🟢 亮绿灯 · 同意定案'), findsOneWidget);
+    expect(find.text('全部 (2)'), findsOneWidget);
+    expect(find.text('🟢 绿灯表决'), findsOneWidget);
+    expect(find.text('✦ Leader 拍板'), findsOneWidget);
+
+    // Filter feed to Leader charter only, then reset to All
+    await tester.ensureVisible(find.text('✦ Leader 拍板'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('✦ Leader 拍板'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前显示 1 / 2 条'), findsOneWidget);
+    expect(find.text('✦ Leader 终局总结与工程契约'), findsOneWidget);
+    await tester.tap(find.text('全部 (2)'));
+    await tester.pumpAndSettle();
+
+    // 1-click Topbar toggle: AI娘剧场 -> 极简模式 (compact Orca-style Green Light Board)
+    await tester.tap(find.text('AI娘剧场'));
+    await tester.pumpAndSettle();
+    expect(store.aiChanTheaterMode, isFalse);
+    expect(find.text('极简模式'), findsOneWidget);
+    expect(find.byType(AiChanRoundtableStage), findsNothing);
+    expect(find.text('圆桌绿灯表决台'), findsOneWidget);
+
+    // Toggle back to AI娘剧场
+    await tester.tap(find.text('极简模式'));
+    await tester.pumpAndSettle();
+    expect(store.aiChanTheaterMode, isTrue);
+    expect(find.byType(AiChanRoundtableStage), findsOneWidget);
 
     // Switch to Ant Design X ThoughtChain tab and click Leader Plan node
     await tester.tap(find.textContaining('思维链'));
@@ -825,5 +864,78 @@ void main() {
     );
     await tester.pump();
     expect(find.text('思考输出中...'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AiChanRegistry resolves all 8 model families and AiChanRoundtableStage animates live flights',
+      (tester) async {
+    expect(AiChanRegistry.matchByHint('claude-opus-4-6')?.key, 'claude');
+    expect(AiChanRegistry.matchByHint('gemini-4-neon')?.key, 'gemini');
+    expect(AiChanRegistry.matchByHint('gpt-5.4')?.key, 'gpt');
+    expect(AiChanRegistry.matchByHint('deepseek-reasoner')?.key, 'deepseek');
+    expect(AiChanRegistry.matchByHint('grok-3')?.key, 'grok');
+    expect(AiChanRegistry.matchByHint('qwen3-coder')?.key, 'qwen');
+    expect(AiChanRegistry.matchByHint('glm-4.5')?.key, 'glm');
+    expect(AiChanRegistry.matchByHint('kimi-k2')?.key, 'kimi');
+
+    final team = [
+      WishTeamMember(
+        roleKey: 'pm',
+        roleTitle: 'Leader · 总控架构',
+        isLeader: true,
+        providerId: 'agy',
+        model: 'claude-opus-4-6',
+      ),
+      WishTeamMember(
+        roleKey: 'ui',
+        roleTitle: '界面与交互',
+        isLeader: false,
+        providerId: 'agy',
+        model: 'gemini-4-neon',
+      ),
+      WishTeamMember(
+        roleKey: 'coder',
+        roleTitle: '核心代码开发',
+        isLeader: false,
+        providerId: 'codex',
+        model: 'gpt-5.4',
+      ),
+    ];
+    String selected = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildQuorumTheme(Brightness.dark),
+        home: Scaffold(
+          body: SizedBox(
+            width: 780,
+            child: StatefulBuilder(
+              builder: (ctx, setState) => AiChanRoundtableStage(
+                members: team,
+                allTeam: team,
+                messages: [
+                  WishMessage(
+                    id: 'm-rt-1',
+                    phase: 'roundtable',
+                    round: 1,
+                    kind: 'proposal',
+                    roleTitle: '界面与交互',
+                    replyTo: 'Leader · 总控架构',
+                    content: '提案：采用圆桌立绘舞台与低噪点轨道视觉语言。',
+                  ),
+                ],
+                runStatus: 'running',
+                selectedRoleTitle: selected,
+                onSelectRole: (r) => setState(() => selected = r),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('AI 娘圆桌剧场 · 绿灯表决台'), findsOneWidget);
+    expect(find.text('Claude 娘'), findsOneWidget);
+    expect(find.text('Gemini 娘'), findsOneWidget);
+    expect(find.text('GPT 白龙娘'), findsOneWidget);
   });
 }

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../models/quorum_models.dart';
 import '../state/quorum_store.dart';
 import '../theme/quorum_theme.dart';
+import '../widgets/ai_chan_registry.dart';
+import '../widgets/ai_chan_theater.dart';
 import '../widgets/emil_motion.dart';
 import '../widgets/flowchart_canvas.dart';
 import 'settings_screen.dart';
@@ -31,6 +33,9 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   String _lastDraft = '';
   int _runViewTab = 0; // 0=节点详情, 1=思维链, 2=全过程记录, 3=交付文件
   String _selectedRunNodeId = '';
+  String _stageFilterRole = '';
+  String _feedCategory = 'all'; // all | green | debate | consensus
+  final Set<String> _expandedMsgIds = {};
   String _selectedFilePath = '';
   String _selectedFileContent = '';
   bool _loadingFile = false;
@@ -331,16 +336,25 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                   runSpacing: 4,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    for (final m in s.buildDraftTeam.take(5))
-                                      Tooltip(
-                                        message:
-                                            '${m.roleTitle} (${m.providerId}${m.model.isNotEmpty ? ' / ${m.model}' : ''})',
-                                        child: QuorumRoleAvatar(
-                                          roleTitle: m.roleTitle,
-                                          isLeader: m.isLeader,
-                                          size: 24,
-                                        ),
-                                      ),
+                                  for (final m in s.buildDraftTeam.take(5))
+                                    Tooltip(
+                                      message:
+                                          '${m.roleTitle} · ${AiChanRegistry.forMember(m, team: s.buildDraftTeam).name} (${m.providerId}${m.model.isNotEmpty ? ' / ${m.model}' : ''})',
+                                      child: s.aiChanTheaterMode
+                                          ? AiChanAvatar(
+                                              profile: AiChanRegistry.forMember(
+                                                  m,
+                                                  team: s.buildDraftTeam),
+                                              mood: AiChanMood.calm,
+                                              size: 28,
+                                              highlighted: m.isLeader,
+                                            )
+                                          : QuorumRoleAvatar(
+                                              roleTitle: m.roleTitle,
+                                              isLeader: m.isLeader,
+                                              size: 26,
+                                            ),
+                                    ),
                                     if (leader != null)
                                       Text(
                                         '${leader.roleTitle} 领衔 · $workerCount 成员',
@@ -1072,8 +1086,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   team: run.team,
                   nodeRuns: run.nodeRuns,
                   selectedNodeId: _selectedRunNodeId,
+                  showAiChan: s.aiChanTheaterMode,
                   onSelectNode: (n) => setState(() {
                     _selectedRunNodeId = n.id;
+                    _stageFilterRole = '';
                     _runViewTab = 0;
                   }),
                 ),
@@ -1137,7 +1153,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           child: switch (_runViewTab) {
             0 => _buildNodeDetailPane(context, c, s, run),
             1 => _buildThoughtChainPane(c, run),
-            2 => _buildTimelinePane(context, c, run.messages, run.status),
+            2 => _buildTimelinePane(context, c, s, run, run.messages),
             _ => _buildDeliverablesPane(context, c, s, run),
           },
         ),
@@ -1233,7 +1249,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
             .firstOrNull ??
         (run.workflowNodes.isNotEmpty ? run.workflowNodes.first : null);
     if (node == null) {
-      return _buildTimelinePane(context, c, run.messages, run.status);
+      return _buildTimelinePane(context, c, s, run, run.messages);
     }
     final activeNr =
         run.nodeRuns.where((r) => r.nodeId == node.id).firstOrNull;
@@ -1251,31 +1267,71 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
               if (node.kind == 'roundtable') ...[
                 _sectionHeading(c, '${node.name} · 多轮圆桌讨论、亮绿灯共识与 Leader 拍板'),
                 const SizedBox(height: 8),
-                _buildRoundtableGreenLightBoard(
-                  c,
-                  run,
-                  node,
-                  _messagesForNode(run.messages, node, 'roundtable'),
+                Builder(
+                  builder: (_) {
+                    final rtMsgs =
+                        _messagesForNode(run.messages, node, 'roundtable');
+                    final cast = node.participantRoles.isNotEmpty
+                        ? node.participantRoles
+                            .map((rk) => run.team
+                                .where((m) => m.roleKey == rk)
+                                .firstOrNull)
+                            .whereType<WishTeamMember>()
+                            .toList()
+                        : run.team;
+                    final filtered = _filterMessages(rtMsgs);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (s.aiChanTheaterMode && cast.isNotEmpty)
+                          AiChanRoundtableStage(
+                            members: cast,
+                            allTeam: run.team,
+                            messages: rtMsgs,
+                            runStatus: run.status,
+                            selectedRoleTitle: _stageFilterRole,
+                            onSelectRole: (r) =>
+                                setState(() => _stageFilterRole = r),
+                          )
+                        else
+                          _buildRoundtableGreenLightBoard(
+                              c, run, node, rtMsgs),
+                        if (node.assignReason.isNotEmpty ||
+                            node.workerPrompt.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _buildNodeBriefBox(
+                            c,
+                            title: 'Leader 圆桌议题指示',
+                            reason: node.assignReason,
+                            prompt: node.workerPrompt,
+                          ),
+                        ],
+                        if (rtMsgs.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _buildFeedFilterBar(c, rtMsgs.length, filtered.length),
+                        ],
+                        const SizedBox(height: 10),
+                        for (int i = 0; i < filtered.length; i++)
+                          _buildMessageCard(
+                            context,
+                            c,
+                            s,
+                            run,
+                            filtered[i],
+                            isLatest: i == filtered.length - 1,
+                          ),
+                        if (rtMsgs.isEmpty)
+                          nodeIsRunning
+                              ? const QuorumThinkingIndicator(
+                                  label: 'AI 娘成员正在并发思考并组织第一轮独立观点...',
+                                )
+                              : _emptyHint(c, '等待圆桌节点执行...')
+                        else if (filtered.isEmpty)
+                          _emptyHint(c, '当前筛选条件下暂无发言，点击「全部」查看全部讨论。'),
+                      ],
+                    );
+                  },
                 ),
-                if (node.assignReason.isNotEmpty ||
-                    node.workerPrompt.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _buildNodeBriefBox(
-                    c,
-                    title: 'Leader 圆桌议题指示',
-                    reason: node.assignReason,
-                    prompt: node.workerPrompt,
-                  ),
-                ],
-                const SizedBox(height: 10),
-                ..._messagesForNode(run.messages, node, 'roundtable')
-                    .map((m) => _buildMessageCard(context, c, m, run.status)),
-                if (_messagesForNode(run.messages, node, 'roundtable').isEmpty)
-                  nodeIsRunning
-                      ? const QuorumThinkingIndicator(
-                          label: '圆桌成员正在并发思考并组织第一轮独立观点...',
-                        )
-                      : _emptyHint(c, '等待圆桌节点执行...'),
               ] else if (node.kind == 'leader_plan') ...[
                 if (run.blueprint != null) ...[
                   _buildBlueprintCard(c, run.blueprint!),
@@ -1329,7 +1385,8 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 ],
                 const SizedBox(height: 10),
                 ..._messagesForNode(run.messages, node, 'integrating')
-                    .map((m) => _buildMessageCard(context, c, m, run.status)),
+                    .map((m) => _buildMessageCard(context, c, s, run, m,
+                        isLatest: true)),
                 if (_messagesForNode(run.messages, node, 'integrating').isEmpty)
                   nodeIsRunning
                       ? QuorumThinkingIndicator(
@@ -1898,10 +1955,62 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     );
   }
 
+  List<WishMessage> _filterMessages(List<WishMessage> msgs) {
+    return msgs.where((m) {
+      if (_stageFilterRole.isNotEmpty && m.roleTitle != _stageFilterRole) {
+        return false;
+      }
+      final st = _stanceOfMessage(m);
+      return switch (_feedCategory) {
+        'green' => st == 'green' || st == 'amend',
+        'consensus' => st == 'consensus',
+        'debate' => st == 'proposal' || st == 'object' || st == 'thinking',
+        _ => true,
+      };
+    }).toList();
+  }
+
+  Widget _buildFeedFilterBar(QuorumColors c, int total, int shown) {
+    final cats = <(String, String)>[
+      ('all', '全部 ($total)'),
+      ('green', '🟢 绿灯表决'),
+      ('debate', '提案与质疑'),
+      ('consensus', '✦ Leader 拍板'),
+    ];
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final cat in cats)
+              QuorumPressable(
+                onTap: () => setState(() => _feedCategory = cat.$1),
+                child: QuorumPill(
+                  label: cat.$2,
+                  bg: _feedCategory == cat.$1 ? c.accentSoft : c.bgSurface,
+                  fg: _feedCategory == cat.$1 ? c.accent : c.textSecondary,
+                ),
+              ),
+          ],
+        ),
+        if (shown != total)
+          Text(
+            '当前显示 $shown / $total 条',
+            style: TextStyle(fontSize: QuorumType.caption, color: c.textMuted),
+          ),
+      ],
+    );
+  }
+
   Widget _buildTimelinePane(BuildContext context, QuorumColors c,
-      List<WishMessage> msgs, String runStatus) {
+      QuorumStore s, WishRun run, List<WishMessage> msgs) {
     if (msgs.isEmpty) {
-      if (runStatus == 'running') {
+      if (run.status == 'running') {
         return const Center(
           child: QuorumThinkingIndicator(
             label: 'Leader 正在规划工作流并启动首批节点...',
@@ -1916,22 +2025,37 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
       itemBuilder: (ctx, i) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: _buildMessageCard(context, c, msgs[i], runStatus),
+          child: _buildMessageCard(
+            context,
+            c,
+            s,
+            run,
+            msgs[i],
+            isLatest: i == msgs.length - 1,
+          ),
         ),
       ),
     );
   }
 
   Widget _buildMessageCard(
-      BuildContext context, QuorumColors c, WishMessage m,
-      [String runStatus = 'running']) {
+    BuildContext context,
+    QuorumColors c,
+    QuorumStore s,
+    WishRun run,
+    WishMessage m, {
+    bool isLatest = false,
+  }) {
     final stance = _stanceOfMessage(m);
     final isConsensus = stance == 'consensus';
     final isErr = stance == 'error';
-    final isThinking = m.content.isEmpty && runStatus == 'running';
+    final isThinking = m.content.isEmpty && run.status == 'running';
     final isLeaderMsg = isConsensus ||
         m.roleTitle.toLowerCase().contains('leader') ||
         m.roleTitle.contains('总控');
+    final profile = AiChanRegistry.forMessage(m, team: run.team);
+    final mood = AiChanRegistry.moodForStance(stance);
+    final charTint = profile.accentFor(context);
 
     final Color? avatarDot = switch (stance) {
       'green' || 'consensus' => c.success,
@@ -1941,6 +2065,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
       _ => null,
     };
 
+    // CC-haha inspired progressive disclosure: collapse lengthy historical turns (>320 chars)
+    const collapseLimit = 320;
+    final canCollapse =
+        !isConsensus && !isLatest && !isThinking && !isErr && m.content.length > collapseLimit;
+    final isExpanded = !canCollapse || _expandedMsgIds.contains(m.id);
+    final shownContent = isExpanded
+        ? m.content
+        : '${m.content.substring(0, collapseLimit).trimRight()}…';
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -1948,18 +2081,26 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: QuorumRoleAvatar(
-              roleTitle: m.roleTitle,
-              isLeader: isLeaderMsg,
-              size: 32,
-              statusColor: avatarDot,
-            ),
+            child: s.aiChanTheaterMode
+                ? AiChanAvatar(
+                    profile: profile,
+                    mood: mood,
+                    size: 40,
+                    statusColor: avatarDot,
+                    highlighted: isConsensus || isThinking || stance == 'green',
+                  )
+                : QuorumRoleAvatar(
+                    roleTitle: m.roleTitle,
+                    isLeader: isLeaderMsg,
+                    size: 34,
+                    statusColor: avatarDot,
+                  ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
+              padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
               decoration: BoxDecoration(
                 color: isConsensus ? null : c.bgSurface,
                 gradient: isConsensus
@@ -1978,7 +2119,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   color: isConsensus
                       ? c.success.withValues(alpha: 0.45)
                       : (isThinking
-                          ? c.brandTeal.withValues(alpha: 0.48)
+                          ? charTint.withValues(alpha: 0.48)
                           : (isErr
                               ? c.danger.withValues(alpha: 0.45)
                               : c.border)),
@@ -1986,7 +2127,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.028),
+                    color: Colors.black.withValues(alpha: 0.025),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -2008,9 +2149,15 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                         children: [
                           Text(m.roleTitle,
                               style: TextStyle(
-                                  fontSize: 12.8,
+                                  fontSize: QuorumType.control,
                                   fontWeight: FontWeight.w600,
                                   color: c.textPrimary)),
+                          if (s.aiChanTheaterMode)
+                            QuorumPill(
+                              label: profile.name,
+                              bg: charTint.withValues(alpha: 0.11),
+                              fg: charTint,
+                            ),
                           if (isConsensus)
                             QuorumPill(
                               label: '✦ Leader 终局总结与工程契约',
@@ -2061,21 +2208,44 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 9),
                   if (isThinking)
                     QuorumThinkingIndicator(
-                      label: '${m.roleTitle} 正在深度思考并组织输出...',
+                      label: s.aiChanTheaterMode
+                          ? '${profile.name}（${m.roleTitle}）正在深度思考并组织输出...'
+                          : '${m.roleTitle} 正在深度思考并组织输出...',
                     )
                   else if (isErr || m.content.isEmpty)
                     SelectableText(
                       m.content.isEmpty ? '（未收到输出，已中断）' : m.content,
                       style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.55,
+                          fontSize: QuorumType.body,
+                          height: 1.6,
                           color: isErr ? c.danger : c.textMuted),
                     )
-                  else
-                    QuorumMarkdownView(data: m.content),
+                  else ...[
+                    QuorumMarkdownView(data: shownContent),
+                    if (canCollapse) ...[
+                      const SizedBox(height: 6),
+                      QuorumPressable(
+                        onTap: () => setState(() {
+                          if (isExpanded) {
+                            _expandedMsgIds.remove(m.id);
+                          } else {
+                            _expandedMsgIds.add(m.id);
+                          }
+                        }),
+                        child: Text(
+                          isExpanded ? '收起内容 ↑' : '展开全部发言 (${m.content.length} 字) ↓',
+                          style: TextStyle(
+                            fontSize: QuorumType.caption,
+                            fontWeight: FontWeight.w600,
+                            color: c.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               ),
             ),

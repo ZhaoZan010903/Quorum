@@ -1640,35 +1640,40 @@ class QuorumMarkdownView extends StatelessWidget {
       data: data,
       selectable: true,
       styleSheet: MarkdownStyleSheet(
-        p: TextStyle(fontSize: 13, height: 1.62, color: c.textPrimary),
+        p: TextStyle(
+            fontSize: QuorumType.body, height: 1.68, color: c.textPrimary),
         h1: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w600,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.25,
             color: c.textPrimary),
         h2: TextStyle(
-            fontSize: 15, fontWeight: FontWeight.w600, color: c.textPrimary),
+            fontSize: QuorumType.title,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.15,
+            color: c.textPrimary),
         h3: TextStyle(
-            fontSize: 13.8,
+            fontSize: QuorumType.body,
             fontWeight: FontWeight.w600,
             color: c.textPrimary),
         code: kMonoStyle.copyWith(
-          fontSize: 12,
+          fontSize: QuorumType.caption,
           color: c.textPrimary,
           backgroundColor: c.bgSubtle,
         ),
-        codeblockPadding: const EdgeInsets.all(11),
+        codeblockPadding: const EdgeInsets.all(12),
         codeblockDecoration: BoxDecoration(
           color: c.terminalBg,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(color: c.border),
         ),
         blockquotePadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         blockquoteDecoration: BoxDecoration(
           color: c.bgSubtle,
           border: Border(left: BorderSide(color: c.brandTeal, width: 3)),
         ),
-        listBullet: TextStyle(color: c.textSecondary, fontSize: 13),
+        listBullet: TextStyle(color: c.textSecondary, fontSize: QuorumType.body),
         horizontalRuleDecoration: BoxDecoration(
           border: Border(top: BorderSide(color: c.border)),
         ),
