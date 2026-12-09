@@ -194,8 +194,8 @@ Quorum/
 │   │   └── ...                  # 圆桌、长链会话与引擎基础设施
 │   └── runner/                  # CLI（流式 NDJSON 解析与插件透传）、HTTP SSE、工程 Shell 执行器
 ├── flutter_app/
-│   ├── lib/                     # 纯原生 Flutter 3.50.2 UI（工作台 / AI 娘剧场 / DAG 工作流 / 独立团队 / 抽屉）
-│   ├── assets/aichan/           # 8 位 AI 拟人化立绘与 5 情绪表情透明 PNG（48 张）
+│   ├── lib/                     # 纯原生 Flutter 3.50.2 UI（工作台 / 2.5D 圆桌剧场 / DAG 工作流 / 空间团队舞台）
+│   ├── assets/aichan/           # 8 位 AI 拟人化立绘与 8 情绪高清半身表情差分透明 PNG（72 张）
 │   ├── assets/fonts/            # Geist 英文字体（SIL OFL 1.1）
 │   └── windows/runner/          # Win11 DWM 原生圆角无边框壳 + MethodChannel 窗口桥接
 ├── assets/                      # 矢量品牌标识与自定义 SVG 架构视觉图

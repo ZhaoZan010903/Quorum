@@ -913,6 +913,26 @@ void main() {
     expect(AiChanRegistry.formatLeaderTitle('Leader · 总控架构'), 'Leader · 总控架构');
     expect(AiChanRegistry.formatLeaderTitle('架构师'), 'Leader · 架构师');
 
+    // Verify rich 8-expression automatic mood inference by state & content
+    expect(AiChanRegistry.inferMood(stance: 'green'), AiChanMood.happy);
+    expect(AiChanRegistry.inferMood(stance: 'object'), AiChanMood.pout);
+    expect(AiChanRegistry.inferMood(stance: 'amend'), AiChanMood.shy);
+    expect(AiChanRegistry.inferMood(stance: 'error'), AiChanMood.sad);
+    expect(AiChanRegistry.inferMood(stance: 'thinking'), AiChanMood.serious);
+    expect(
+      AiChanRegistry.inferMood(
+          stance: 'proposal', content: '核心隐患：AudioContext 存在自动播放阻塞风险'),
+      AiChanMood.surprised,
+    );
+    expect(
+      AiChanRegistry.inferMood(stance: 'proposal', content: '收到，赞同这个接口划分'),
+      AiChanMood.smile,
+    );
+    expect(
+      AiChanRegistry.inferMood(stance: 'waiting', isMentioned: true),
+      AiChanMood.surprised,
+    );
+
     final team = [
       WishTeamMember(
         roleKey: 'pm',

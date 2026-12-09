@@ -55,8 +55,8 @@ class TeamStageCanvas extends StatelessWidget {
             : (availW >= 400 ? math.min(2, math.max(1, workers.length)) : 1);
         final cardW = ((availW - 44 - (cols - 1) * 14) / cols).clamp(158.0, 214.0);
         final leaderW = math.min(340.0, math.max(240.0, availW - 44));
-        const leaderH = 114.0;
-        const workerH = 176.0;
+        const leaderH = 136.0;
+        const workerH = 204.0;
         const gapY = 44.0;
         const padTop = 22.0;
         const rowGap = 14.0;
@@ -353,8 +353,8 @@ class _LeaderStageCardState extends State<_LeaderStageCard> {
             children: [
               if (widget.showAiChan)
                 Container(
-                  width: 74,
-                  height: 92,
+                  width: 90,
+                  height: 112,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(QuorumRadius.md),
                     gradient: RadialGradient(
@@ -367,9 +367,10 @@ class _LeaderStageCardState extends State<_LeaderStageCard> {
                     ),
                   ),
                   child: Center(
-                    child: AiChanStandPortrait(
+                    child: AiChanBustPortrait(
                       profile: profile,
-                      height: 90,
+                      mood: AiChanMood.smile,
+                      height: 108,
                       highlighted: widget.selected,
                     ),
                   ),
@@ -558,9 +559,10 @@ class _WorkerStageCardState extends State<_WorkerStageCard> {
                           Center(
                             child: Padding(
                               padding: const EdgeInsets.only(top: 6),
-                              child: AiChanStandPortrait(
+                              child: AiChanBustPortrait(
                                 profile: profile,
-                                height: 92,
+                                mood: AiChanRegistry.idleMoodForMember(m),
+                                height: 124,
                                 highlighted: widget.selected,
                               ),
                             ),

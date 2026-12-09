@@ -34,6 +34,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   int _runViewTab = 0; // 0=节点详情, 1=思维链, 2=全过程记录, 3=交付文件
   String _selectedRunNodeId = '';
   String _stageFilterRole = '';
+  String _focusedRoundtableMsgId = '';
   String _feedCategory = 'all'; // all | green | debate | consensus
   bool _expandDagGraph = false;
   final Set<String> _expandedMsgIds = {};
@@ -1539,7 +1540,10 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                     messages: rtMsgs,
                     runStatus: run.status,
                     selectedRoleTitle: _stageFilterRole,
+                    focusedMessageId: _focusedRoundtableMsgId,
                     onSelectRole: (r) => setState(() => _stageFilterRole = r),
+                    onClearFocusMessage: () =>
+                        setState(() => _focusedRoundtableMsgId = ''),
                   )
                 else
                   _buildRoundtableGreenLightBoard(c, run, node, rtMsgs),
@@ -1568,6 +1572,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   run,
                   filtered[i],
                   isLatest: i == filtered.length - 1,
+                  allowStageReplay: true,
                 ),
               if (rtMsgs.isEmpty)
                 nodeIsRunning
@@ -1582,7 +1587,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
 
           if (split && cast.isNotEmpty) {
             final stageW =
-                (box.maxWidth * 0.43).clamp(300.0, 480.0);
+                (box.maxWidth * 0.48).clamp(350.0, 560.0);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1599,8 +1604,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                           messages: rtMsgs,
                           runStatus: run.status,
                           selectedRoleTitle: _stageFilterRole,
+                          focusedMessageId: _focusedRoundtableMsgId,
                           onSelectRole: (r) =>
                               setState(() => _stageFilterRole = r),
+                          onClearFocusMessage: () =>
+                              setState(() => _focusedRoundtableMsgId = ''),
                         ),
                         if (node.assignReason.isNotEmpty ||
                             node.workerPrompt.isNotEmpty) ...[
@@ -1899,34 +1907,44 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                       ),
                       child: Row(
                         children: [
-                          AiChanStandPortrait(
-                            profile: p,
-                            height: 74,
-                            highlighted: isRunning,
+                          ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(QuorumRadius.sm),
+                            child: Container(
+                              width: 72,
+                              height: 82,
+                              color: c.bgApp,
+                              child: AiChanBustPortrait(
+                                profile: p,
+                                mood: mood,
+                                height: 80,
+                                highlighted: isRunning,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 11),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 5,
+                                  runSpacing: 3,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    AiChanAvatar(
-                                      profile: p,
-                                      mood: mood,
-                                      size: 22,
+                                    Text(
+                                      p.name,
+                                      style: TextStyle(
+                                        fontSize: QuorumType.badge,
+                                        fontWeight: FontWeight.w700,
+                                        color: tint,
+                                      ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        p.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: QuorumType.badge,
-                                          fontWeight: FontWeight.w700,
-                                          color: tint,
-                                        ),
+                                    Text(
+                                      '· ${AiChanRegistry.moodLabel(mood)}',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: c.textMuted,
                                       ),
                                     ),
                                   ],
@@ -2591,6 +2609,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     WishRun run,
     WishMessage m, {
     bool isLatest = false,
+    bool allowStageReplay = false,
   }) {
     final stance = _stanceOfMessage(m);
     final isConsensus = stance == 'consensus';
@@ -2600,8 +2619,14 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         m.roleTitle.toLowerCase().contains('leader') ||
         m.roleTitle.contains('总控');
     final profile = AiChanRegistry.forMessage(m, team: run.team);
-    final mood = AiChanRegistry.moodForStance(stance);
+    final mood = AiChanRegistry.inferMood(
+      stance: stance,
+      content: m.content,
+      isLeader: isLeaderMsg,
+      allGreen: isConsensus,
+    );
     final charTint = profile.accentFor(context);
+    final isFocused = allowStageReplay && _focusedRoundtableMsgId == m.id;
 
     final Color? avatarDot = switch (stance) {
       'green' || 'consensus' => c.success,
@@ -2628,12 +2653,21 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: s.aiChanTheaterMode
-                ? AiChanAvatar(
-                    profile: profile,
-                    mood: mood,
-                    size: 40,
-                    statusColor: avatarDot,
-                    highlighted: isConsensus || isThinking || stance == 'green',
+                ? QuorumPressable(
+                    onTap: allowStageReplay
+                        ? () => setState(() => _focusedRoundtableMsgId =
+                            isFocused ? '' : m.id)
+                        : null,
+                    child: AiChanAvatar(
+                      profile: profile,
+                      mood: mood,
+                      size: 46,
+                      statusColor: avatarDot,
+                      highlighted: isFocused ||
+                          isConsensus ||
+                          isThinking ||
+                          stance == 'green',
+                    ),
                   )
                 : QuorumRoleAvatar(
                     roleTitle: m.roleTitle,
@@ -2644,105 +2678,116 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
-              decoration: BoxDecoration(
-                color: isConsensus ? null : c.bgSurface,
-                gradient: isConsensus
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          c.success.withValues(alpha: 0.08),
-                          c.accent.withValues(alpha: 0.06),
-                          c.bgSurface,
-                        ],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isConsensus
-                      ? c.success.withValues(alpha: 0.45)
-                      : (isThinking
-                          ? charTint.withValues(alpha: 0.48)
-                          : (isErr
-                              ? c.danger.withValues(alpha: 0.45)
-                              : c.border)),
-                  width: isConsensus ? 1.4 : 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.025),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+            child: GestureDetector(
+              onTap: allowStageReplay
+                  ? () => setState(() =>
+                      _focusedRoundtableMsgId = isFocused ? '' : m.id)
+                  : null,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
+                decoration: BoxDecoration(
+                  color: isConsensus ? null : c.bgSurface,
+                  gradient: isConsensus
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            c.success.withValues(alpha: 0.08),
+                            c.accent.withValues(alpha: 0.06),
+                            c.bgSurface,
+                          ],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isFocused
+                        ? charTint
+                        : (isConsensus
+                            ? c.success.withValues(alpha: 0.45)
+                            : (isThinking
+                                ? charTint.withValues(alpha: 0.48)
+                                : (isErr
+                                    ? c.danger.withValues(alpha: 0.45)
+                                    : c.border))),
+                    width: (isFocused || isConsensus) ? 1.5 : 1,
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 5,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(m.roleTitle,
-                              style: TextStyle(
-                                  fontSize: QuorumType.control,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.textPrimary)),
-                          if (s.aiChanTheaterMode)
-                            QuorumPill(
-                              label: profile.name,
-                              bg: charTint.withValues(alpha: 0.11),
-                              fg: charTint,
-                            ),
-                          if (isConsensus)
-                            QuorumPill(
-                              label: '✦ Leader 终局总结与工程契约',
-                              bg: c.successSoft,
-                              fg: c.success,
-                            )
-                          else if (stance == 'green')
-                            QuorumPill(
-                              label: '🟢 亮绿灯 · 同意定案',
-                              bg: c.successSoft,
-                              fg: c.success,
-                            )
-                          else if (stance == 'amend')
-                            QuorumPill(
-                              label: '🟡 附条件亮绿灯',
-                              bg: c.warningSoft,
-                              fg: c.warning,
-                            )
-                          else if (stance == 'object')
-                            QuorumPill(
-                              label: '🔴 提出异议',
-                              bg: c.dangerSoft,
-                              fg: c.danger,
-                            )
-                          else if (m.round > 0 && m.phase == 'roundtable')
-                            QuorumPill(
-                              label: '第 ${m.round} 轮提案',
-                              bg: c.accentSoft,
-                              fg: c.accent,
-                            ),
-                          if (m.personaName.isNotEmpty)
-                            QuorumPill(label: m.personaName, mono: true),
-                          if (m.replyTo.isNotEmpty)
-                            QuorumPill(
-                                label: '回应 ${m.replyTo}',
+                  boxShadow: [
+                    BoxShadow(
+                      color: isFocused
+                          ? charTint.withValues(alpha: 0.14)
+                          : Colors.black.withValues(alpha: 0.025),
+                      blurRadius: isFocused ? 14 : 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 5,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(m.roleTitle,
+                                style: TextStyle(
+                                    fontSize: QuorumType.control,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.textPrimary)),
+                            if (s.aiChanTheaterMode)
+                              QuorumPill(
+                                label:
+                                    '${profile.name} · ${AiChanRegistry.moodLabel(mood)}',
+                                bg: charTint.withValues(alpha: 0.11),
+                                fg: charTint,
+                              ),
+                            if (m.replyTo.isNotEmpty)
+                              QuorumPill(
+                                label: '──▶ ${m.replyTo}',
                                 bg: c.bgSubtle,
-                                fg: c.textSecondary),
-                        ],
-                      ),
+                                fg: c.textPrimary,
+                              ),
+                            if (isConsensus)
+                              QuorumPill(
+                                label: '✦ Leader 终局总结与工程契约',
+                                bg: c.successSoft,
+                                fg: c.success,
+                              )
+                            else if (stance == 'green')
+                              QuorumPill(
+                                label: '🟢 亮绿灯 · 同意定案',
+                                bg: c.successSoft,
+                                fg: c.success,
+                              )
+                            else if (stance == 'amend')
+                              QuorumPill(
+                                label: '🟡 附条件亮绿灯',
+                                bg: c.warningSoft,
+                                fg: c.warning,
+                              )
+                            else if (stance == 'object')
+                              QuorumPill(
+                                label: '🔴 提出异议',
+                                bg: c.dangerSoft,
+                                fg: c.danger,
+                              )
+                            else if (m.round > 0 && m.phase == 'roundtable')
+                              QuorumPill(
+                                label: '第 ${m.round} 轮提案',
+                                bg: c.accentSoft,
+                                fg: c.accent,
+                              ),
+                            if (m.personaName.isNotEmpty)
+                              QuorumPill(label: m.personaName, mono: true),
+                          ],
+                        ),
                       if (m.dispatchedPrompt.isNotEmpty)
                         QuorumButton(
                           label: '指令透视',
@@ -2794,6 +2839,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   ],
                 ],
               ),
+            ),
             ),
           ),
         ],

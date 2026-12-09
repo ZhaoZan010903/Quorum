@@ -1715,11 +1715,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     const moodLabels = <(AiChanMood, String)>[
-      (AiChanMood.calm, '常规'),
+      (AiChanMood.smile, '微笑'),
+      (AiChanMood.calm, '平静'),
+      (AiChanMood.surprised, '惊讶'),
+      (AiChanMood.shy, '害羞'),
+      (AiChanMood.pout, '鼓腮'),
       (AiChanMood.happy, '绿灯'),
-      (AiChanMood.serious, '专注'),
-      (AiChanMood.pout, '质疑'),
-      (AiChanMood.sad, '异常'),
+      (AiChanMood.serious, '认真'),
+      (AiChanMood.sad, '委屈'),
     ];
 
     return SingleChildScrollView(
@@ -1728,7 +1731,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Character Portrait Header + Live Mood Previewer
+          // 1. Character Portrait Header + Interactive 8-Expression Bust Previewer
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -1751,13 +1754,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (s.aiChanTheaterMode) ...[
-                      AiChanAvatar(
-                        profile: profile,
-                        mood: _previewMood,
-                        size: 56,
-                        highlighted: true,
-                        statusColor:
-                            prov?.usable == true ? c.success : c.warning,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(QuorumRadius.md),
+                        child: Container(
+                          width: 82,
+                          height: 92,
+                          decoration: BoxDecoration(
+                            color: c.bgSurface.withValues(alpha: 0.75),
+                            borderRadius:
+                                BorderRadius.circular(QuorumRadius.md),
+                            border: Border.all(
+                                color: tint.withValues(alpha: 0.35)),
+                          ),
+                          child: Center(
+                            child: AiChanBustPortrait(
+                              profile: profile,
+                              mood: _previewMood,
+                              height: 88,
+                              highlighted: true,
+                            ),
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 12),
                     ],
@@ -1830,45 +1847,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 if (s.aiChanTheaterMode) ...[
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
                     children: [
                       for (final item in moodLabels)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: QuorumPressable(
-                              onTap: () =>
-                                  setState(() => _previewMood = item.$1),
-                              child: AnimatedContainer(
-                                duration: QuorumMotion.fast,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: _previewMood == item.$1
-                                      ? tint.withValues(alpha: 0.16)
-                                      : c.bgSurface.withValues(alpha: 0.72),
-                                  borderRadius:
-                                      BorderRadius.circular(QuorumRadius.xs),
-                                  border: Border.all(
-                                    color: _previewMood == item.$1
-                                        ? tint.withValues(alpha: 0.55)
-                                        : c.border,
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    item.$2,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: _previewMood == item.$1
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: _previewMood == item.$1
-                                          ? tint
-                                          : c.textSecondary,
-                                    ),
-                                  ),
-                                ),
+                        QuorumPressable(
+                          onTap: () =>
+                              setState(() => _previewMood = item.$1),
+                          child: AnimatedContainer(
+                            duration: QuorumMotion.fast,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _previewMood == item.$1
+                                  ? tint.withValues(alpha: 0.16)
+                                  : c.bgSurface.withValues(alpha: 0.78),
+                              borderRadius:
+                                  BorderRadius.circular(QuorumRadius.xs),
+                              border: Border.all(
+                                color: _previewMood == item.$1
+                                    ? tint.withValues(alpha: 0.55)
+                                    : c.border,
+                              ),
+                            ),
+                            child: Text(
+                              item.$2,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: _previewMood == item.$1
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _previewMood == item.$1
+                                    ? tint
+                                    : c.textSecondary,
                               ),
                             ),
                           ),

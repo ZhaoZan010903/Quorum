@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/quorum_models.dart';
 import '../theme/quorum_theme.dart';
 
-/// Expression states extracted from `lmy414/ai-chan-sheets` (ZipZipPipe / CC BY-NC-SA 4.0).
-enum AiChanMood { calm, happy, serious, pout, sad }
+/// Full 8-expression bust states extracted from `lmy414/ai-chan-sheets` (ZipZipPipe / CC BY-NC-SA 4.0).
+enum AiChanMood { smile, calm, surprised, shy, pout, happy, serious, sad }
 
 /// Metadata & asset resolver for each built-in AI-chan persona.
 class AiChanProfile {
@@ -248,13 +248,71 @@ abstract final class AiChanRegistry {
     return gpt;
   }
 
+  static String moodLabel(AiChanMood mood) => switch (mood) {
+        AiChanMood.smile => '自然微笑',
+        AiChanMood.calm => '平静倾听',
+        AiChanMood.surprised => '惊讶发现',
+        AiChanMood.shy => '附议微调',
+        AiChanMood.pout => '鼓腮质疑',
+        AiChanMood.happy => '闭眼绿灯',
+        AiChanMood.serious => '认真专注',
+        AiChanMood.sad => '委屈异常',
+      };
+
   static AiChanMood moodForStance(String stance) => switch (stance) {
         'green' || 'passed' => AiChanMood.happy,
-        'consensus' || 'thinking' || 'running' || 'proposal' => AiChanMood.serious,
-        'object' || 'amend' || 'looping' => AiChanMood.pout,
+        'consensus' || 'thinking' || 'running' || 'proposal' =>
+          AiChanMood.serious,
+        'amend' => AiChanMood.shy,
+        'object' || 'looping' => AiChanMood.pout,
         'error' || 'failed' => AiChanMood.sad,
-        _ => AiChanMood.calm,
+        'waiting' => AiChanMood.calm,
+        _ => AiChanMood.smile,
       };
+
+  /// Rich context-aware expression inference driven by live status, role, @mention, and content.
+  static AiChanMood inferMood({
+    required String stance,
+    String content = '',
+    bool isLeader = false,
+    bool isMentioned = false,
+    bool allGreen = false,
+  }) {
+    if (stance == 'error' || stance == 'failed') return AiChanMood.sad;
+    if (stance == 'object' || stance == 'looping') return AiChanMood.pout;
+    if (stance == 'thinking' || stance == 'running') return AiChanMood.serious;
+    if (stance == 'green' || stance == 'passed') return AiChanMood.happy;
+    if (stance == 'amend') return AiChanMood.shy;
+    if (stance == 'consensus') {
+      return allGreen ? AiChanMood.happy : AiChanMood.serious;
+    }
+    if (stance == 'waiting') {
+      if (isMentioned) return AiChanMood.surprised;
+      return isLeader ? AiChanMood.smile : AiChanMood.calm;
+    }
+    final t = content.trim();
+    if (t.contains('隐患') ||
+        t.contains('风险') ||
+        t.contains('阻塞') ||
+        t.contains('竞态') ||
+        t.contains('漏洞') ||
+        t.contains('冲突') ||
+        t.contains('注意') ||
+        t.contains('警告')) {
+      return AiChanMood.surprised;
+    }
+    if (t.contains('收到') ||
+        t.contains('赞同') ||
+        t.contains('认可') ||
+        t.contains('同意') ||
+        t.contains('不错')) {
+      return AiChanMood.smile;
+    }
+    if (t.contains('微调') || t.contains('建议补充') || t.contains('小修')) {
+      return AiChanMood.shy;
+    }
+    return isMentioned ? AiChanMood.surprised : AiChanMood.serious;
+  }
 }
 
 /// Crisp circular framed AI-chan expression avatar (used in Bubbles, DAG Nodes, Quorum Bar).
@@ -356,7 +414,63 @@ class AiChanAvatar extends StatelessWidget {
   }
 }
 
-/// Full / half transparent AI-chan standing portrait for Roundtable Stage & Team Org-Chart.
+/// High-resolution visual-novel half-body bust portrait with automatic animated mood transitions.
+/// Shows facial expressions (smile, surprised, shy, pout, happy, serious, sad) clearly at large size!
+class AiChanBustPortrait extends StatelessWidget {
+  const AiChanBustPortrait({
+    super.key,
+    required this.profile,
+    required this.mood,
+    this.height = 148,
+    this.active = true,
+    this.highlighted = false,
+  });
+
+  final AiChanProfile profile;
+  final AiChanMood mood;
+  final double height;
+  final bool active;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = profile.accentFor(context);
+    return AnimatedScale(
+      scale: highlighted ? 1.04 : (active ? 1.0 : 0.94),
+      duration: QuorumMotion.medium,
+      curve: QuorumMotion.easeOut,
+      alignment: Alignment.bottomCenter,
+      child: AnimatedOpacity(
+        opacity: active ? 1.0 : 0.72,
+        duration: QuorumMotion.medium,
+        curve: QuorumMotion.easeOut,
+        child: AnimatedSwitcher(
+          duration: QuorumMotion.medium,
+          switchInCurve: QuorumMotion.easeOut,
+          switchOutCurve: QuorumMotion.easeOut,
+          child: Image.asset(
+            profile.exprAsset(mood),
+            key: ValueKey('${profile.key}_${mood.name}'),
+            height: height,
+            fit: BoxFit.contain,
+            alignment: Alignment.bottomCenter,
+            filterQuality: FilterQuality.high,
+            errorBuilder: (_, _, _) => SizedBox(
+              width: height * 0.84,
+              height: height,
+              child: Center(
+                child: Icon(Icons.person_outline_rounded,
+                    size: height * 0.4, color: tint),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full / half transparent AI-chan standing portrait for Team Stage & Cast Dock.
 class AiChanStandPortrait extends StatelessWidget {
   const AiChanStandPortrait({
     super.key,
