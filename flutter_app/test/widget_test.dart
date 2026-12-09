@@ -10,6 +10,7 @@ import 'package:quorum_app/widgets/ai_chan_registry.dart';
 import 'package:quorum_app/widgets/ai_chan_theater.dart';
 import 'package:quorum_app/widgets/emil_motion.dart';
 import 'package:quorum_app/widgets/flowchart_canvas.dart';
+import 'package:quorum_app/widgets/team_stage_canvas.dart';
 
 void main() {
   testWidgets('QuorumSelect keeps uninstalled recipes collapsed behind expand toggle',
@@ -670,19 +671,29 @@ void main() {
     expect(store.buildDraftNodes.length, 7);
     expect(find.text('性能与安全压测'), findsWidgets);
 
-    // 5. Switch to standalone Teams tab directly on the left rail -> verify Team 1 / Team 2 switching
+    // 5. Switch to standalone Teams tab directly on the left rail -> verify CC-haha Spatial Stage + Orca Inspector
     await tester.tap(find.text('团队').first);
     await tester.pumpAndSettle();
     expect(find.byType(TeamStudioScreen), findsOneWidget);
-    expect(find.text('独立团队库与可视化编制'), findsOneWidget);
+    expect(find.byType(TeamStageCanvas), findsOneWidget);
     expect(find.text('团队 1 · 全栈精锐组'), findsOneWidget);
     expect(find.text('团队 2 · 极速突击队'), findsOneWidget);
     expect(find.text('LEADER'), findsWidgets);
-    expect(find.text('执行成员池（Workers）'), findsOneWidget);
+    expect(find.text('身份与接入模型'), findsOneWidget);
+    expect(find.text('混编多模型'), findsOneWidget);
+    // All 3 members in team-1 run gemini-4-neon -> MUST faithfully show Gemini 娘 (NEVER GPT/DeepSeek!)
+    expect(find.text('Gemini 娘'), findsWidgets);
+    expect(find.text('GPT 白龙娘'), findsNothing);
+    expect(find.text('DeepSeek 鲸鱼娘'), findsNothing);
+
     await tester.tap(find.text('团队 2 · 极速突击队'));
     await tester.pumpAndSettle();
     expect(store.activeTeamId, 'team-2');
     expect(store.buildDraftTeam.length, 2);
+    // Tap worker card on spatial canvas -> right Orca inspector switches to that worker
+    await tester.tap(find.text('全栈突击手').first);
+    await tester.pumpAndSettle();
+    expect(find.text('设为 Leader'), findsOneWidget);
 
     // 6. Switch to Settings on the left rail -> clean infrastructure tabs (本地 CLI / 模型 API / 常规与外观)
     await tester.tap(find.text('设置').first);
@@ -877,6 +888,30 @@ void main() {
     expect(AiChanRegistry.matchByHint('qwen3-coder')?.key, 'qwen');
     expect(AiChanRegistry.matchByHint('glm-4.5')?.key, 'glm');
     expect(AiChanRegistry.matchByHint('kimi-k2')?.key, 'kimi');
+    // Strict honest-match regression: same-model teammates NEVER get mislabeled as another AI brand!
+    final allGeminiTeam = [
+      WishTeamMember(
+          roleKey: 'pm',
+          roleTitle: 'Leader · 总控架构',
+          isLeader: true,
+          providerId: 'agy',
+          model: 'gemini-4-neon'),
+      WishTeamMember(
+          roleKey: 'coder',
+          roleTitle: '核心代码开发',
+          providerId: 'agy',
+          model: 'gemini-4-neon'),
+      WishTeamMember(
+          roleKey: 'qa',
+          roleTitle: '测试与验收',
+          providerId: 'agy',
+          model: 'gemini-4-neon'),
+    ];
+    for (final m in allGeminiTeam) {
+      expect(AiChanRegistry.forMember(m, team: allGeminiTeam).key, 'gemini');
+    }
+    expect(AiChanRegistry.formatLeaderTitle('Leader · 总控架构'), 'Leader · 总控架构');
+    expect(AiChanRegistry.formatLeaderTitle('架构师'), 'Leader · 架构师');
 
     final team = [
       WishTeamMember(

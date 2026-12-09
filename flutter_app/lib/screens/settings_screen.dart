@@ -6,6 +6,7 @@ import '../theme/quorum_theme.dart';
 import '../widgets/ai_chan_registry.dart';
 import '../widgets/emil_motion.dart';
 import '../widgets/flowchart_canvas.dart';
+import '../widgets/team_stage_canvas.dart';
 import 'connections_screen.dart';
 
 /// Standalone full-width Visual Flowchart & Node Studio (top-level rail tab under Workbench).
@@ -50,6 +51,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  String _selectedTeamRoleKey = '';
+  AiChanMood _previewMood = AiChanMood.calm;
+
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
@@ -1465,529 +1469,236 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 2: STANDALONE VISUAL TEAMS STUDIO (TEAM 1 / TEAM 2 / ... + ORG GRAPH)
+  // TAB 2: CC-HAHA SPATIAL TEAM STAGE + ORCA CHARACTER INSPECTOR
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildTeamTab(BuildContext context, QuorumColors c, QuorumStore s) {
     final team = s.buildDraftTeam;
-    final leaderIdx = team.indexWhere((m) => m.isLeader);
-    final effectiveLeaderIdx =
-        leaderIdx >= 0 ? leaderIdx : (team.isNotEmpty ? 0 : -1);
-    final leader = effectiveLeaderIdx >= 0 ? team[effectiveLeaderIdx] : null;
-    final workerEntries = <(int, WishTeamMember)>[
-      for (int i = 0; i < team.length; i++)
-        if (i != effectiveLeaderIdx) (i, team[i]),
-    ];
     final activeTeam = s.activeSavedTeam;
+    final selectedMember = team
+            .where((m) => m.roleKey == _selectedTeamRoleKey)
+            .firstOrNull ??
+        team.where((m) => m.isLeader).firstOrNull ??
+        (team.isNotEmpty ? team.first : null);
+    final selectedIdx =
+        selectedMember != null ? team.indexOf(selectedMember) : -1;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 18, 24, 40),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1140),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      children: [
+        // Compact Orca Team Switcher & Command Strip (zero nested heavy boxes)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+          decoration: BoxDecoration(
+            color: c.bgSurface,
+            border: Border(bottom: BorderSide(color: c.border)),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
             children: [
-              // Top Header
+              // Horizontal saved-team segmented tabs
               Wrap(
-                alignment: WrapAlignment.spaceBetween,
+                spacing: 6,
+                runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 10,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('独立团队库与可视化编制',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 3),
-                      Text(
-                        '自由创建「团队 1 / 团队 2 / 团队 3...」，每支团队独立管理 Leader、Workers、模型与官方插件，工作台一键切换。',
-                        style: TextStyle(fontSize: 12, color: c.textSecondary),
-                      ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (activeTeam != null) ...[
-                        QuorumButton(
-                          label: '保存修改',
-                          icon: Icons.save_outlined,
-                          compact: true,
-                          style: QuorumButtonStyle.secondary,
-                          onTap: () => s.updateActiveSavedTeam(),
-                        ),
-                        QuorumButton(
-                          label: '删除团队',
-                          icon: Icons.delete_outline_rounded,
-                          compact: true,
-                          style: QuorumButtonStyle.danger,
-                          onTap: s.savedTeams.length > 1
-                              ? () => s.deleteSavedTeam(activeTeam.id)
-                              : null,
-                        ),
-                      ],
-                      QuorumButton(
-                        label: '+ 新建团队',
-                        icon: Icons.group_add_outlined,
-                        style: QuorumButtonStyle.primary,
-                        compact: true,
-                        onTap: () => _openSaveTeamDialog(context, s),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Visual Saved Teams Switcher Strip (Team 1, Team 2, ...)
-              if (s.savedTeams.isNotEmpty) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in s.savedTeams)
-                      QuorumPressable(
-                        onTap: () => s.selectSavedTeam(t),
-                        scaleDown: 0.985,
-                        child: AnimatedContainer(
-                          duration: QuorumMotion.fast,
-                          width: 218,
-                          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                          decoration: BoxDecoration(
+                  for (final t in s.savedTeams)
+                    QuorumPressable(
+                      onTap: () {
+                        s.selectSavedTeam(t);
+                        setState(() {
+                          _selectedTeamRoleKey =
+                              t.leader?.roleKey ??
+                              (t.members.isNotEmpty ? t.members.first.roleKey : '');
+                        });
+                      },
+                      scaleDown: 0.985,
+                      child: AnimatedContainer(
+                        duration: QuorumMotion.fast,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: s.activeTeamId == t.id
+                              ? c.bgSubtle
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(QuorumRadius.sm),
+                          border: Border.all(
                             color: s.activeTeamId == t.id
-                                ? c.bgSurface
-                                : c.bgSidebar,
-                            borderRadius:
-                                BorderRadius.circular(QuorumRadius.md),
-                            border: Border.all(
-                              color: s.activeTeamId == t.id
-                                  ? c.brandTeal
-                                  : c.border,
-                              width: s.activeTeamId == t.id ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  QuorumStatusDot(
-                                    color: s.activeTeamId == t.id
-                                        ? c.brandTeal
-                                        : c.textMuted,
-                                    size: 6.5,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      t.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.4,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  QuorumPill(
-                                      label: '${t.members.length}人',
-                                      mono: true),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                t.leader != null
-                                    ? 'Leader: ${t.leader!.roleTitle}'
-                                    : (t.description.isNotEmpty
-                                        ? t.description
-                                        : '自定义团队'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 10.8, color: c.textSecondary),
-                              ),
-                            ],
+                                ? c.borderStrong
+                                : c.border,
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // Visual Org-Chart Hierarchy Preview + 1-Click Visual Role Add Strip
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: c.bgSurface,
-                  borderRadius: BorderRadius.circular(QuorumRadius.md),
-                  border: Border.all(color: c.borderStrong),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.hub_outlined,
-                                size: 15, color: c.brandTeal),
+                            QuorumStatusDot(
+                              color: s.activeTeamId == t.id
+                                  ? c.brandTeal
+                                  : c.textMuted,
+                              size: 6,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              t.name,
+                              style: TextStyle(
+                                fontSize: QuorumType.control,
+                                fontWeight: s.activeTeamId == t.id
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: s.activeTeamId == t.id
+                                    ? c.textPrimary
+                                    : c.textSecondary,
+                              ),
+                            ),
                             const SizedBox(width: 6),
                             Text(
-                              '团队可视化结构 · ${activeTeam?.name ?? '自定义编制'}',
-                              style: TextStyle(
-                                fontSize: 12.4,
-                                fontWeight: FontWeight.w600,
-                                color: c.textPrimary,
+                              '${t.members.length}人',
+                              style: kMonoStyle.copyWith(
+                                fontSize: QuorumType.badge,
+                                color: c.textMuted,
                               ),
                             ),
-                          ],
-                        ),
-                        Wrap(
-                          spacing: 5,
-                          runSpacing: 5,
-                          children: [
-                            for (final btn in const [
-                              ('frontend', '+ 前端'),
-                              ('backend', '+ 后端'),
-                              ('designer', '+ 视觉'),
-                              ('qa', '+ QA'),
-                              ('custom', '+ 自定义'),
-                            ])
-                              QuorumButton(
-                                label: btn.$2,
-                                compact: true,
-                                style: QuorumButtonStyle.ghost,
-                                onTap: () => s.quickAddRoleToTeam(btn.$1),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (leader != null)
-                      Center(
-                        child: Column(
-                          children: [
-                            // Leader Hero Badge with AI-chan Standing Portrait (when Theater Mode is on)
-                            Builder(
-                              builder: (ctx) {
-                                final lp = AiChanRegistry.forMember(leader,
-                                    team: team);
-                                final ltint = lp.accentFor(ctx);
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: ltint.withValues(alpha: 0.09),
-                                    borderRadius: BorderRadius.circular(
-                                        QuorumRadius.md),
-                                    border: Border.all(
-                                        color: ltint.withValues(alpha: 0.42)),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (s.aiChanTheaterMode) ...[
-                                        AiChanStandPortrait(
-                                            profile: lp, height: 64),
-                                        const SizedBox(width: 10),
-                                      ] else ...[
-                                        Icon(Icons.workspace_premium_rounded,
-                                            size: 16, color: ltint),
-                                        const SizedBox(width: 6),
-                                      ],
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                'Leader · ${leader.roleTitle}',
-                                                style: TextStyle(
-                                                    fontSize:
-                                                        QuorumType.control,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: ltint),
-                                              ),
-                                              if (s.aiChanTheaterMode) ...[
-                                                const SizedBox(width: 6),
-                                                QuorumPill(
-                                                  label: lp.name,
-                                                  bg: ltint.withValues(
-                                                      alpha: 0.14),
-                                                  fg: ltint,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${leader.providerId}${leader.model.isNotEmpty ? ' / ${leader.model}' : ''}',
-                                            style: kMonoStyle.copyWith(
-                                                fontSize: QuorumType.badge,
-                                                color: c.textSecondary),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                            if (workerEntries.isNotEmpty) ...[
-                              Container(
-                                  width: 1.5,
-                                  height: 14,
-                                  color: c.borderFocus),
-                              Container(
-                                  width: (workerEntries.length * 165.0)
-                                      .clamp(140.0, 780.0),
-                                  height: 1.5,
-                                  color: c.borderFocus),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: [
-                                  for (final entry in workerEntries)
-                                    Builder(
-                                      builder: (ctx) {
-                                        final wp = AiChanRegistry.forMember(
-                                            entry.$2,
-                                            team: team);
-                                        final wtint = wp.accentFor(ctx);
-                                        return Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: c.bgApp,
-                                            borderRadius: BorderRadius.circular(
-                                                QuorumRadius.md),
-                                            border: Border.all(
-                                              color: s.aiChanTheaterMode
-                                                  ? wtint.withValues(alpha: 0.3)
-                                                  : c.border,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (s.aiChanTheaterMode) ...[
-                                                AiChanAvatar(
-                                                  profile: wp,
-                                                  mood: AiChanMood.calm,
-                                                  size: 36,
-                                                ),
-                                                const SizedBox(width: 9),
-                                              ] else ...[
-                                                Container(
-                                                  width: 7,
-                                                  height: 7,
-                                                  decoration: BoxDecoration(
-                                                    color: _parseHex(
-                                                        entry.$2.color,
-                                                        c.brandTeal),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 7),
-                                              ],
-                                              Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Text(
-                                                        entry.$2.roleTitle,
-                                                        style: TextStyle(
-                                                          fontSize: QuorumType
-                                                              .caption,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          color: c.textPrimary,
-                                                        ),
-                                                      ),
-                                                      if (s.aiChanTheaterMode) ...[
-                                                        const SizedBox(
-                                                            width: 5),
-                                                        Text(
-                                                          wp.name,
-                                                          style: TextStyle(
-                                                            fontSize:
-                                                                QuorumType
-                                                                    .badge,
-                                                            fontWeight:
-                                                                FontWeight.w500,
-                                                            color: wtint,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 1),
-                                                  Text(
-                                                    entry.$2.model.isNotEmpty
-                                                        ? entry.$2.model
-                                                        : entry.$2.providerId,
-                                                    style: kMonoStyle.copyWith(
-                                                        fontSize:
-                                                            QuorumType.badge,
-                                                        color: c.textMuted),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 14),
-
-              // Tier 1: Leader Card
-              if (leader != null)
-                Container(
-                  decoration: BoxDecoration(
-                    color: c.bgSurface,
-                    borderRadius: BorderRadius.circular(QuorumRadius.md),
-                    border: Border.all(color: c.borderFocus),
+              // Restrained Orca action buttons
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  QuorumButton(
+                    label: '混编多模型',
+                    icon: Icons.auto_awesome_outlined,
+                    compact: true,
+                    style: QuorumButtonStyle.ghost,
+                    tooltip: '自动为团队成员分配本机可用的不同模型族（如 Gemini / Claude / GPT）',
+                    onTap: s.diversifyTeamModels,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: c.inkBtn,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text('LEADER',
-                                      style: kMonoStyle.copyWith(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.inkBtnFg)),
-                                ),
-                                const SizedBox(width: 8),
-                                Text('总控指挥官',
-                                    style: TextStyle(
-                                        fontSize: 12.8,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.textPrimary)),
-                              ],
-                            ),
-                            Text('拆解需求 · 分配任务给 Workers · 主持圆桌拍板',
-                                style: TextStyle(
-                                    fontSize: 11.4, color: c.textMuted)),
-                          ],
-                        ),
-                      ),
-                      Divider(height: 1, color: c.border),
-                      _buildMemberRow(
-                        context,
-                        c,
-                        s,
-                        leader,
-                        effectiveLeaderIdx,
-                        isLeaderRow: true,
-                      ),
-                    ],
-                  ),
-                ),
-
-              const SizedBox(height: 12),
-
-              // Tier 2: Workers Pool
-              Container(
-                decoration: BoxDecoration(
-                  color: c.bgSurface,
-                  borderRadius: BorderRadius.circular(QuorumRadius.md),
-                  border: Border.all(color: c.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                      child: Row(
-                        children: [
-                          Text('执行成员池（Workers）',
-                              style: TextStyle(
-                                  fontSize: 12.8,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.textPrimary)),
-                          const SizedBox(width: 8),
-                          QuorumPill(label: '${workerEntries.length} 位执行者'),
-                        ],
-                      ),
+                  if (activeTeam != null) ...[
+                    QuorumButton(
+                      label: '保存修改',
+                      icon: Icons.save_outlined,
+                      compact: true,
+                      style: QuorumButtonStyle.secondary,
+                      onTap: () => s.updateActiveSavedTeam(),
                     ),
-                    for (final entry in workerEntries) ...[
-                      Divider(height: 1, color: c.border),
-                      _buildMemberRow(
-                        context,
-                        c,
-                        s,
-                        entry.$2,
-                        entry.$1,
-                        isLeaderRow: false,
-                      ),
-                    ],
+                    QuorumButton(
+                      label: '删除团队',
+                      icon: Icons.delete_outline_rounded,
+                      compact: true,
+                      style: QuorumButtonStyle.ghost,
+                      onTap: s.savedTeams.length > 1
+                          ? () => s.deleteSavedTeam(activeTeam.id)
+                          : null,
+                    ),
                   ],
-                ),
+                  QuorumButton(
+                    label: '新建团队',
+                    icon: Icons.add_rounded,
+                    style: QuorumButtonStyle.primary,
+                    compact: true,
+                    onTap: () => _openSaveTeamDialog(context, s),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-      ),
+
+        // Main Split-Pane: Left CC-haha Spatial Team Stage | Right Orca Progressive-Disclosure Inspector
+        Expanded(
+          child: LayoutBuilder(
+            builder: (ctx, box) {
+              final split = box.maxWidth >= 680;
+              final inspectorW = box.maxWidth >= 1040
+                  ? 392.0
+                  : (box.maxWidth >= 860 ? 344.0 : 304.0);
+
+              final stage = TeamStageCanvas(
+                team: team,
+                selectedRoleKey: selectedMember?.roleKey ?? '',
+                showAiChan: s.aiChanTheaterMode,
+                providerLookup: s.findProvider,
+                onSelectMember: (m) => setState(() {
+                  _selectedTeamRoleKey = m.roleKey;
+                  _previewMood = AiChanRegistry.idleMoodForMember(m);
+                }),
+                onQuickAddRole: (preset) {
+                  s.quickAddRoleToTeam(preset);
+                  if (s.buildDraftTeam.isNotEmpty) {
+                    final added = s.buildDraftTeam.last;
+                    setState(() {
+                      _selectedTeamRoleKey = added.roleKey;
+                      _previewMood = AiChanRegistry.idleMoodForMember(added);
+                    });
+                  }
+                },
+              );
+
+              final inspector = selectedMember == null
+                  ? Center(
+                      child: Text(
+                        '点击左侧任意角色查看配置',
+                        style: TextStyle(
+                            fontSize: QuorumType.control, color: c.textMuted),
+                      ),
+                    )
+                  : _buildMemberInspector(
+                      context,
+                      c,
+                      s,
+                      selectedMember,
+                      selectedIdx,
+                      team,
+                    );
+
+              if (split) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: stage),
+                    Container(width: 1, color: c.border),
+                    SizedBox(
+                      width: inspectorW,
+                      child: Container(
+                        color: c.bgSurface,
+                        child: inspector,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  SizedBox(height: 330, child: stage),
+                  Container(height: 1, color: c.border),
+                  Expanded(
+                    child: Container(color: c.bgSurface, child: inspector),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildMemberRow(
+  Widget _buildMemberInspector(
     BuildContext context,
     QuorumColors c,
     QuorumStore s,
     WishTeamMember m,
-    int index, {
-    required bool isLeaderRow,
-  }) {
+    int index,
+    List<WishTeamMember> team,
+  ) {
     void changed() {
       s.scheduleSaveProjectConfig();
       s.touch();
@@ -1997,209 +1708,485 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final engineOpts = s.buildEngineSelectOptions(c);
     final modelOpts = s.buildModelSelectOptions(m.providerId);
     final effortOpts = s.buildEffortSelectOptions(m.providerId, m.model);
-    final dotColor = _parseHex(m.color, isLeaderRow ? c.inkBtn : c.brandTeal);
     final isCli = prov?.isCli ?? true;
+    final profile = AiChanRegistry.forMember(m, team: team);
+    final exactMatch = AiChanRegistry.isModelMatched(m);
+    final tint = profile.accentFor(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
+    const moodLabels = <(AiChanMood, String)>[
+      (AiChanMood.calm, '常规'),
+      (AiChanMood.happy, '绿灯'),
+      (AiChanMood.serious, '专注'),
+      (AiChanMood.pout, '质疑'),
+      (AiChanMood.sad, '异常'),
+    ];
+
+    return SingleChildScrollView(
+      key: ValueKey('inspector-${m.roleKey}-$index'),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Wrap(
-                spacing: 7,
-                runSpacing: 5,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 148,
-                    height: 27,
-                    child: TextFormField(
-                      key: ValueKey('role-${m.roleKey}-$index'),
-                      initialValue: m.roleTitle,
-                      onChanged: (v) {
-                        m.roleTitle = v;
-                        changed();
-                      },
-                      style: TextStyle(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w600,
-                          color: c.textPrimary),
-                      decoration: _compactInputDec(c, '角色名称'),
-                    ),
-                  ),
-                  QuorumPill(
-                    label: isCli ? 'CLI' : 'HTTP API',
-                    bg: isCli ? c.bgSubtle : c.accentSoft,
-                    fg: isCli ? c.textSecondary : c.accent,
-                    mono: true,
-                  ),
-                  if (prov != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        QuorumStatusDot(
-                            color: statusColorFor(prov.onlineStatus, c),
-                            size: 6),
-                        const SizedBox(width: 5),
-                        Text(
-                          prov.usable
-                              ? '立即可用${prov.quotaSummary.isNotEmpty ? ' · ${prov.quotaSummary}' : ''}'
-                              : onlineStatusLabel(prov.onlineStatus),
-                          style: TextStyle(
-                            fontSize: 11.2,
-                            color: prov.usable ? c.textSecondary : c.warning,
-                          ),
-                        ),
-                      ],
-                    ),
+          // 1. Character Portrait Header + Live Mood Previewer
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  tint.withValues(alpha: isDark ? 0.16 : 0.08),
+                  c.bgApp,
                 ],
               ),
-              Wrap(
-                spacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (!isLeaderRow)
-                    QuorumButton(
-                      label: '设为 Leader',
-                      compact: true,
-                      style: QuorumButtonStyle.ghost,
-                      onTap: () => s.setBuildLeader(index),
-                    ),
-                  QuorumButton(
-                    label: '职责契约',
-                    icon: Icons.tune_rounded,
-                    compact: true,
-                    style: QuorumButtonStyle.ghost,
-                    onTap: () => _openRoleContractDialog(context, s, m),
-                  ),
-                  if (!isLeaderRow && s.buildDraftTeam.length > 2)
-                    QuorumPressable(
-                      onTap: () {
-                        s.buildDraftTeam.removeAt(index);
-                        s.ensureSingleBuildLeader();
-                        changed();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(Icons.close_rounded,
-                            size: 15, color: c.textMuted),
+              borderRadius: BorderRadius.circular(QuorumRadius.md),
+              border: Border.all(color: tint.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (s.aiChanTheaterMode) ...[
+                      AiChanAvatar(
+                        profile: profile,
+                        mood: _previewMood,
+                        size: 56,
+                        highlighted: true,
+                        statusColor:
+                            prov?.usable == true ? c.success : c.warning,
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (m.isLeader)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: tint.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    'LEADER',
+                                    style: kMonoStyle.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: tint,
+                                    ),
+                                  ),
+                                ),
+                              if (s.aiChanTheaterMode)
+                                Text(
+                                  profile.name,
+                                  style: TextStyle(
+                                    fontSize: QuorumType.control,
+                                    fontWeight: FontWeight.w700,
+                                    color: tint,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            m.roleTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: QuorumType.title,
+                              fontWeight: FontWeight.w700,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.aiChanTheaterMode
+                                ? (exactMatch
+                                    ? '随当前模型自动映射 · ${profile.subtitle}'
+                                    : '未识别模型名，按角色默认展示立绘')
+                                : (m.isLeader ? '总控指挥与圆桌拍板' : '团队执行成员'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: QuorumType.badge,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              QuorumSelect<String>(
-                value: m.providerId,
-                width: 204,
-                popoverWidth: 320,
-                searchable: true,
-                secondaryToggleLabel: '展开未就绪 CLI / API',
-                options: engineOpts,
-                onChanged: (nextId) {
-                  final np = s.findProvider(nextId);
-                  m.providerId = nextId;
-                  m.model = np?.defaultModel ??
-                      (np?.cleanModels.isNotEmpty == true
-                          ? np!.cleanModels.first.slug
-                          : '');
-                  m.effort = np?.defaultEffortForModel(m.model) ?? '';
-                  m.selectedPlugins.clear();
-                  changed();
-                },
-              ),
-              QuorumSelect<String>(
-                value: modelOpts.any((o) => o.value == m.model) ? m.model : '',
-                width: 168,
-                popoverWidth: 240,
-                options: modelOpts,
-                onChanged: (slug) {
-                  m.model = slug;
-                  m.effort = prov?.defaultEffortForModel(slug) ?? m.effort;
-                  changed();
-                },
-              ),
-              QuorumSelect<String>(
-                value:
-                    effortOpts.any((o) => o.value == m.effort) ? m.effort : '',
-                prefixLabel: '强度',
-                width: 96,
-                popoverWidth: 135,
-                options: effortOpts,
-                onChanged: (v) {
-                  m.effort = v;
-                  changed();
-                },
-              ),
-              if (isCli) ...[
-                QuorumSelect<String>(
-                  value: m.permissionMode,
-                  width: 78,
-                  popoverWidth: 140,
-                  options: const [
-                    QuorumSelectOption(value: 'workspace-write', label: '写入'),
-                    QuorumSelectOption(value: 'read-only', label: '只读'),
-                    QuorumSelectOption(value: 'full-access', label: '完全'),
                   ],
-                  onChanged: (v) {
-                    m.permissionMode = v;
-                    changed();
-                  },
                 ),
-                QuorumPluginPicker(
-                  enabled: m.enablePlugins,
-                  availablePlugins: prov?.enabledPlugins ?? const [],
-                  selectedPlugins: m.selectedPlugins,
-                  onChanged: (en, sel) {
-                    m.enablePlugins = en;
-                    m.selectedPlugins = sel;
-                    changed();
-                  },
+                if (s.aiChanTheaterMode) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final item in moodLabels)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: QuorumPressable(
+                              onTap: () =>
+                                  setState(() => _previewMood = item.$1),
+                              child: AnimatedContainer(
+                                duration: QuorumMotion.fast,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: _previewMood == item.$1
+                                      ? tint.withValues(alpha: 0.16)
+                                      : c.bgSurface.withValues(alpha: 0.72),
+                                  borderRadius:
+                                      BorderRadius.circular(QuorumRadius.xs),
+                                  border: Border.all(
+                                    color: _previewMood == item.$1
+                                        ? tint.withValues(alpha: 0.55)
+                                        : c.border,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    item.$2,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: _previewMood == item.$1
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: _previewMood == item.$1
+                                          ? tint
+                                          : c.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (!m.isLeader)
+                      QuorumButton(
+                        label: '设为 Leader',
+                        icon: Icons.workspace_premium_outlined,
+                        compact: true,
+                        style: QuorumButtonStyle.secondary,
+                        onTap: () => s.setBuildLeader(index),
+                      ),
+                    if (!m.isLeader && s.buildDraftTeam.length > 2)
+                      QuorumButton(
+                        label: '移出团队',
+                        icon: Icons.person_remove_outlined,
+                        compact: true,
+                        style: QuorumButtonStyle.danger,
+                        onTap: () {
+                          s.buildDraftTeam.removeAt(index);
+                          s.ensureSingleBuildLeader();
+                          setState(() {
+                            _selectedTeamRoleKey =
+                                s.buildDraftTeam.isNotEmpty
+                                    ? s.buildDraftTeam.first.roleKey
+                                    : '';
+                          });
+                          changed();
+                        },
+                      ),
+                  ],
                 ),
-              ] else
-                QuorumPill(
-                  label: 'HTTP 纯模型',
-                  icon: Icons.cloud_outlined,
-                  bg: c.bgSubtle,
-                  fg: c.textSecondary,
-                ),
-            ],
+              ],
+            ),
           ),
-          if (m.responsibility.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            QuorumPressable(
-              onTap: () => _openRoleContractDialog(context, s, m),
-              scaleDown: 0.995,
-              child: Text(
-                '职责：${m.responsibility.trim()}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.4, color: c.textMuted),
+
+          const SizedBox(height: 16),
+
+          // 2. Identity & Model Section (Orca clean section label + airy fields)
+          _inspectorSectionLabel(c, '身份与接入模型'),
+          const SizedBox(height: 8),
+          _inspectorFieldRow(
+            c,
+            label: '角色称呼',
+            child: SizedBox(
+              height: 32,
+              child: TextFormField(
+                key: ValueKey('role-name-${m.roleKey}-$index'),
+                initialValue: m.roleTitle,
+                onChanged: (v) {
+                  m.roleTitle = v;
+                  changed();
+                },
+                style: TextStyle(
+                  fontSize: QuorumType.control,
+                  fontWeight: FontWeight.w600,
+                  color: c.textPrimary,
+                ),
+                decoration: _compactInputDec(c, '例如：前端工程师 / 核心架构'),
               ),
             ),
+          ),
+          const SizedBox(height: 10),
+          _inspectorFieldRow(
+            c,
+            label: '执行引擎 (${isCli ? 'CLI' : 'HTTP API'})',
+            trailing: prov != null
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      QuorumStatusDot(
+                        color: statusColorFor(prov.onlineStatus, c),
+                        size: 6,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        prov.usable
+                            ? '可用${prov.quotaSummary.isNotEmpty ? ' · ${prov.quotaSummary}' : ''}'
+                            : onlineStatusLabel(prov.onlineStatus),
+                        style: TextStyle(
+                          fontSize: QuorumType.badge,
+                          color: prov.usable ? c.textSecondary : c.warning,
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
+            child: QuorumSelect<String>(
+              value: m.providerId,
+              width: double.infinity,
+              popoverWidth: 310,
+              searchable: true,
+              secondaryToggleLabel: '展开未就绪 CLI / API',
+              options: engineOpts,
+              onChanged: (nextId) {
+                final np = s.findProvider(nextId);
+                m.providerId = nextId;
+                m.model = np?.defaultModel ??
+                    (np?.cleanModels.isNotEmpty == true
+                        ? np!.cleanModels.first.slug
+                        : '');
+                m.effort = np?.defaultEffortForModel(m.model) ?? '';
+                m.selectedPlugins.clear();
+                changed();
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          _inspectorFieldRow(
+            c,
+            label: '具体模型（切换即同步更换对应 AI 娘）',
+            child: QuorumSelect<String>(
+              value: modelOpts.any((o) => o.value == m.model) ? m.model : '',
+              width: double.infinity,
+              popoverWidth: 280,
+              options: modelOpts,
+              onChanged: (slug) {
+                m.model = slug;
+                m.effort = prov?.defaultEffortForModel(slug) ?? m.effort;
+                changed();
+              },
+            ),
+          ),
+
+          const SizedBox(height: 14),
+          Divider(height: 1, color: c.border),
+          const SizedBox(height: 14),
+
+          // 3. Capability Controls (Segmented Controls instead of cluttered dropdowns)
+          _inspectorSectionLabel(c, '推理强度与权限边界'),
+          const SizedBox(height: 8),
+          if (effortOpts.isNotEmpty) ...[
+            _inspectorFieldRow(
+              c,
+              label: '思考强度',
+              child: effortOpts.length <= 4
+                  ? QuorumSegmentedControl<String>(
+                      value: effortOpts.any((o) => o.value == m.effort)
+                          ? m.effort
+                          : effortOpts.first.value,
+                      compact: true,
+                      items: [
+                        for (final o in effortOpts)
+                          (value: o.value, label: o.label),
+                      ],
+                      onChanged: (v) {
+                        m.effort = v;
+                        changed();
+                      },
+                    )
+                  : QuorumSelect<String>(
+                      value: effortOpts.any((o) => o.value == m.effort)
+                          ? m.effort
+                          : '',
+                      width: double.infinity,
+                      options: effortOpts,
+                      onChanged: (v) {
+                        m.effort = v;
+                        changed();
+                      },
+                    ),
+            ),
+            const SizedBox(height: 10),
           ],
+          if (isCli) ...[
+            _inspectorFieldRow(
+              c,
+              label: '工作区读写权限',
+              child: QuorumSegmentedControl<String>(
+                value: m.permissionMode,
+                compact: true,
+                items: const [
+                  (value: 'read-only', label: '只读'),
+                  (value: 'workspace-write', label: '写入'),
+                  (value: 'full-access', label: '完全'),
+                ],
+                onChanged: (v) {
+                  m.permissionMode = v;
+                  changed();
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            _inspectorFieldRow(
+              c,
+              label: '官方插件 / MCP 权限',
+              child: QuorumPluginPicker(
+                enabled: m.enablePlugins,
+                availablePlugins: prov?.enabledPlugins ?? const [],
+                selectedPlugins: m.selectedPlugins,
+                onChanged: (en, sel) {
+                  m.enablePlugins = en;
+                  m.selectedPlugins = sel;
+                  changed();
+                },
+              ),
+            ),
+          ] else
+            QuorumPill(
+              label: 'HTTP 纯推理接口 · 不直接读写本地文件',
+              icon: Icons.cloud_outlined,
+              bg: c.bgSubtle,
+              fg: c.textSecondary,
+            ),
+
+          const SizedBox(height: 14),
+          Divider(height: 1, color: c.border),
+          const SizedBox(height: 14),
+
+          // 4. Inline Role Contract (Direct Editing without modal hunting!)
+          _inspectorSectionLabel(c, '职责契约与交付边界'),
+          const SizedBox(height: 8),
+          TextFormField(
+            key: ValueKey('role-resp-${m.roleKey}-$index'),
+            initialValue: m.responsibility,
+            minLines: 3,
+            maxLines: 5,
+            onChanged: (v) {
+              m.responsibility = v;
+              changed();
+            },
+            style: TextStyle(
+              fontSize: QuorumType.caption,
+              height: 1.5,
+              color: c.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: '定义该角色在圆桌讨论、代码落盘与验收中的职责边界...',
+              hintStyle:
+                  TextStyle(fontSize: QuorumType.caption, color: c.textMuted),
+              filled: true,
+              fillColor: c.bgApp,
+              contentPadding: const EdgeInsets.all(10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(QuorumRadius.sm),
+                borderSide: BorderSide(color: c.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(QuorumRadius.sm),
+                borderSide: BorderSide(color: c.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(QuorumRadius.sm),
+                borderSide: BorderSide(color: c.borderFocus),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 32,
+            child: TextFormField(
+              key: ValueKey('role-deliv-${m.roleKey}-$index'),
+              initialValue: m.deliverables,
+              onChanged: (v) {
+                m.deliverables = v;
+                changed();
+              },
+              style: TextStyle(
+                fontSize: QuorumType.caption,
+                color: c.textPrimary,
+              ),
+              decoration: _compactInputDec(c, '核心交付物（如：架构蓝图 / 可运行模块）'),
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _inspectorSectionLabel(QuorumColors c, String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: QuorumType.badge,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.3,
+        color: c.textMuted,
+      ),
+    );
+  }
+
+  Widget _inspectorFieldRow(
+    QuorumColors c, {
+    required String label,
+    required Widget child,
+    Widget? trailing,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: QuorumType.caption,
+                  fontWeight: FontWeight.w500,
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+            if (trailing != null) trailing,
+          ],
+        ),
+        const SizedBox(height: 5),
+        child,
+      ],
     );
   }
 
@@ -2367,84 +2354,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(width: 12),
         trailing,
       ],
-    );
-  }
-
-  Future<void> _openRoleContractDialog(
-      BuildContext context, QuorumStore s, WishTeamMember m) async {
-    final respCtrl = TextEditingController(text: m.responsibility);
-    final delivCtrl = TextEditingController(text: m.deliverables);
-    final pathCtrl = TextEditingController(text: m.ownedPaths.join(', '));
-    final sysCtrl = TextEditingController(text: m.systemPrompt);
-
-    await showQuorumDialog<void>(
-      context: context,
-      builder: (ctx) {
-        final c = ctx.qc;
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: 500,
-              margin: const EdgeInsets.all(24),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: c.bgSurface,
-                borderRadius: BorderRadius.circular(QuorumRadius.lg),
-                border: Border.all(color: c.borderStrong),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('职责契约 · ${m.roleTitle}',
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: c.textPrimary)),
-                  const SizedBox(height: 12),
-                  _dialogField(c, '核心职责边界', respCtrl, maxLines: 2),
-                  const SizedBox(height: 9),
-                  _dialogField(c, '预期交付成果', delivCtrl, maxLines: 2),
-                  const SizedBox(height: 9),
-                  _dialogField(c, '管辖文件路径（逗号分隔，避免并行写冲突）', pathCtrl),
-                  const SizedBox(height: 9),
-                  _dialogField(c, '补充系统指令（可选）', sysCtrl, maxLines: 2),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      QuorumButton(
-                          label: '取消',
-                          compact: true,
-                          onTap: () => Navigator.of(ctx).pop()),
-                      const SizedBox(width: 8),
-                      QuorumButton(
-                        label: '保存契约',
-                        style: QuorumButtonStyle.primary,
-                        compact: true,
-                        onTap: () {
-                          m.responsibility = respCtrl.text.trim();
-                          m.deliverables = delivCtrl.text.trim();
-                          m.ownedPaths = pathCtrl.text
-                              .split(',')
-                              .map((e) => e.trim())
-                              .where((e) => e.isNotEmpty)
-                              .toList();
-                          m.systemPrompt = sysCtrl.text.trim();
-                          s.scheduleSaveProjectConfig();
-                          s.touch();
-                          Navigator.of(ctx).pop();
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -3010,15 +2919,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     nameCtrl.dispose();
     descCtrl.dispose();
-  }
-
-  Color _parseHex(String hex, Color fallback) {
-    final cleaned = hex.replaceFirst('#', '').trim();
-    if (cleaned.length == 6) {
-      final v = int.tryParse('FF$cleaned', radix: 16);
-      if (v != null) return Color(v);
-    }
-    return fallback;
   }
 }
 

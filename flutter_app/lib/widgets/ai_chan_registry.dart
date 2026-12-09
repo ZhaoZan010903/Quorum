@@ -108,55 +108,89 @@ abstract final class AiChanRegistry {
 
   static AiChanProfile? matchByHint(String text) {
     final l = text.toLowerCase();
-    if (l.contains('claude') || l.contains('opus') || l.contains('sonnet')) {
+    if (l.contains('claude') ||
+        l.contains('opus') ||
+        l.contains('sonnet') ||
+        l.contains('haiku') ||
+        l.contains('anthropic')) {
       return claude;
     }
-    if (l.contains('gemini') || l.contains('neon') || l.contains('carbon') || l.contains('argon')) {
+    if (l.contains('gemini') ||
+        l.contains('neon') ||
+        l.contains('carbon') ||
+        l.contains('argon') ||
+        l.contains('hydrogen') ||
+        l.contains('google')) {
       return gemini;
     }
-    if (l.contains('gpt') || l.contains('codex') || l.contains('openai') || l.contains('o3') || l.contains('o4')) {
+    if (l.contains('gpt') ||
+        l.contains('codex') ||
+        l.contains('openai') ||
+        l.contains('astra') ||
+        l.contains('o3') ||
+        l.contains('o4')) {
       return gpt;
     }
     if (l.contains('deepseek')) return deepseek;
     if (l.contains('grok') || l.contains('xai')) return grok;
-    if (l.contains('qwen') || l.contains('千问')) return qwen;
-    if (l.contains('glm') || l.contains('zhipu') || l.contains('智谱')) return glm;
+    if (l.contains('qwen') || l.contains('千问') || l.contains('dashscope')) {
+      return qwen;
+    }
+    if (l.contains('glm') || l.contains('zhipu') || l.contains('智谱')) {
+      return glm;
+    }
     if (l.contains('kimi') || l.contains('moonshot')) return kimi;
     return null;
   }
 
-  /// Resolves a visually distinct AI-chan for each team member.
-  /// Respects explicit model family first, and ensures teammates sharing the same
-  /// CLI/model still receive distinct iconic AI-chan personas by role affinity.
+  /// Returns true when the member's actual model/provider explicitly matched an AI-chan.
+  static bool isModelMatched(WishTeamMember m) =>
+      matchByHint('${m.model} ${m.providerId}') != null;
+
+  /// Formats Leader title without ever producing "Leader · Leader · ...".
+  static String formatLeaderTitle(String roleTitle) {
+    final t = roleTitle.trim();
+    if (t.isEmpty) return 'Leader';
+    if (t.toLowerCase().contains('leader') || t.contains('总控')) return t;
+    return 'Leader · $t';
+  }
+
+  /// Strictly resolves the AI-chan matching the member's ACTUAL configured model first.
+  /// NEVER mislabels a `gemini-*` member as GPT or DeepSeek just to avoid duplicates!
+  /// Only falls back to role affinity when the model string is empty or an unknown custom slug.
   static AiChanProfile forMember(
     WishTeamMember m, {
     List<WishTeamMember> team = const [],
   }) {
-    final modelMatch = matchByHint('${m.model} ${m.providerId}');
+    final byModel = matchByHint(m.model);
+    if (byModel != null) return byModel;
+    final byProvider = matchByHint(m.providerId);
+    if (byProvider != null) return byProvider;
+
+    // Fallback ONLY when model/provider has no recognized AI-chan family
     final roleLower = '${m.roleKey} ${m.roleTitle}'.toLowerCase();
-
-    // Check if another earlier member already took this exact modelMatch
-    final idx = team.indexWhere((x) => x.roleKey == m.roleKey);
-    if (modelMatch != null) {
-      final usedByEarlier = idx > 0 &&
-          team.take(idx).any((other) {
-            final om = matchByHint('${other.model} ${other.providerId}');
-            return om?.key == modelMatch.key;
-          });
-      if (!usedByEarlier) return modelMatch;
+    if (m.isLeader ||
+        roleLower.contains('leader') ||
+        roleLower.contains('总控') ||
+        roleLower.contains('架构')) {
+      return claude;
     }
-
-    // Role-affinity distinct assignment so every member on stage is instantly recognizable
-    if (m.isLeader || roleLower.contains('leader') || roleLower.contains('总控') || roleLower.contains('架构')) {
-      return modelMatch ?? claude;
-    }
-    if (roleLower.contains('界面') || roleLower.contains('前端') || roleLower.contains('视觉') || roleLower.contains('design')) {
+    if (roleLower.contains('界面') ||
+        roleLower.contains('前端') ||
+        roleLower.contains('视觉') ||
+        roleLower.contains('design')) {
       return gemini;
     }
-    if (roleLower.contains('测试') || roleLower.contains('验收') || roleLower.contains('qa') || roleLower.contains('审')) {
+    if (roleLower.contains('测试') ||
+        roleLower.contains('验收') ||
+        roleLower.contains('qa') ||
+        roleLower.contains('审')) {
       return deepseek;
     }
-    if (roleLower.contains('后端') || roleLower.contains('核心') || roleLower.contains('code') || roleLower.contains('dev')) {
+    if (roleLower.contains('后端') ||
+        roleLower.contains('核心') ||
+        roleLower.contains('code') ||
+        roleLower.contains('dev')) {
       return gpt;
     }
     if (roleLower.contains('安全') || roleLower.contains('sec')) {
@@ -165,30 +199,47 @@ abstract final class AiChanRegistry {
     if (roleLower.contains('文档') || roleLower.contains('doc')) {
       return kimi;
     }
-
-    final fallbackIdx = (idx >= 0 ? idx : m.roleTitle.hashCode.abs()) % all.length;
+    final idx = team.indexWhere((x) => x.roleKey == m.roleKey);
+    final fallbackIdx =
+        (idx >= 0 ? idx : m.roleTitle.hashCode.abs()) % all.length;
     return all[fallbackIdx];
+  }
+
+  /// Natural idle expression per role so same-model teammates still show lively personality.
+  static AiChanMood idleMoodForMember(WishTeamMember m) {
+    if (m.isLeader) return AiChanMood.serious;
+    final r = '${m.roleKey} ${m.roleTitle}'.toLowerCase();
+    if (r.contains('界面') || r.contains('视觉') || r.contains('前端')) {
+      return AiChanMood.happy;
+    }
+    if (r.contains('测试') || r.contains('验收') || r.contains('qa')) {
+      return AiChanMood.pout;
+    }
+    return AiChanMood.calm;
   }
 
   static AiChanProfile forMessage(
     WishMessage msg, {
     List<WishTeamMember> team = const [],
   }) {
+    final byPersona = matchByHint(msg.personaName);
+    if (byPersona != null) return byPersona;
     final member = team
         .where((m) =>
-            m.roleTitle == msg.roleTitle ||
-            m.roleKey == msg.roleTitle)
+            m.roleTitle == msg.roleTitle || m.roleKey == msg.roleTitle)
         .firstOrNull;
     if (member != null) {
       return forMember(member, team: team);
     }
-    final byModel = matchByHint(msg.personaName);
-    if (byModel != null) return byModel;
     final lower = msg.roleTitle.toLowerCase();
-    if (lower.contains('leader') || lower.contains('总控') || lower.contains('架构')) {
+    if (lower.contains('leader') ||
+        lower.contains('总控') ||
+        lower.contains('架构')) {
       return claude;
     }
-    if (lower.contains('界面') || lower.contains('前端') || lower.contains('视觉')) {
+    if (lower.contains('界面') ||
+        lower.contains('前端') ||
+        lower.contains('视觉')) {
       return gemini;
     }
     if (lower.contains('测试') || lower.contains('验收') || lower.contains('qa')) {
@@ -312,17 +363,19 @@ class AiChanStandPortrait extends StatelessWidget {
     required this.profile,
     this.height = 148,
     this.active = true,
+    this.highlighted = false,
   });
 
   final AiChanProfile profile;
   final double height;
   final bool active;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final tint = profile.accentFor(context);
     return AnimatedScale(
-      scale: active ? 1.0 : 0.94,
+      scale: highlighted ? 1.03 : (active ? 1.0 : 0.94),
       duration: QuorumMotion.medium,
       curve: QuorumMotion.easeOut,
       alignment: Alignment.bottomCenter,

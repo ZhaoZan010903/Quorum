@@ -1129,9 +1129,12 @@ class QuorumStore extends ChangeNotifier {
         : (aiProviders.isNotEmpty ? aiProviders.first : null);
     final provId = prov?.id ?? 'agy';
     final models = prov?.cleanModels ?? const <ModelOption>[];
-    final modelSlug = models.isNotEmpty
-        ? models[buildDraftTeam.length % models.length].slug
-        : (prov?.defaultModel ?? '');
+    final usedModels = buildDraftTeam.map((m) => m.model).toSet();
+    final freshModel = models.where((m) => !usedModels.contains(m.slug)).firstOrNull;
+    final modelSlug = freshModel?.slug ??
+        (models.isNotEmpty
+            ? models[buildDraftTeam.length % models.length].slug
+            : (prov?.defaultModel ?? ''));
     final effort = prov?.defaultEffortForModel(modelSlug) ?? 'high';
     final seq = buildDraftTeam.length + 1;
 
@@ -1200,6 +1203,70 @@ class QuorumStore extends ChangeNotifier {
     ));
     ensureSingleBuildLeader();
     scheduleSaveProjectConfig();
+    notifyListeners();
+  }
+
+  /// Smartly distributes distinct available model families (e.g. Claude / Gemini / GPT / DeepSeek)
+  /// across the active team members using real usable providers & models on this machine.
+  void diversifyTeamModels() {
+    if (buildDraftTeam.isEmpty) return;
+    final pool = <({String providerId, String model, String effort})>[];
+    final seenFamily = <String>{};
+
+    // Gather distinct model families from usable providers first, then remaining clean models
+    final orderedProvs = usableProviders.isNotEmpty ? usableProviders : aiProviders;
+    for (final p in orderedProvs) {
+      for (final m in p.cleanModels) {
+        final slug = m.slug.toLowerCase();
+        final fam = slug.contains('claude') || slug.contains('opus') || slug.contains('sonnet')
+            ? 'claude'
+            : (slug.contains('gemini') || slug.contains('neon') || slug.contains('carbon')
+                ? 'gemini'
+                : (slug.contains('gpt') || slug.contains('codex') || slug.contains('o3') || slug.contains('o4')
+                    ? 'gpt'
+                    : (slug.contains('deepseek')
+                        ? 'deepseek'
+                        : (slug.contains('grok')
+                            ? 'grok'
+                            : (slug.contains('qwen')
+                                ? 'qwen'
+                                : (slug.contains('glm')
+                                    ? 'glm'
+                                    : (slug.contains('kimi') ? 'kimi' : m.slug)))))));
+        if (seenFamily.add(fam)) {
+          pool.add((
+            providerId: p.id,
+            model: m.slug,
+            effort: p.defaultEffortForModel(m.slug),
+          ));
+        }
+      }
+    }
+    if (pool.length <= 1) {
+      // Fallback: rotate distinct clean model slugs even within same family
+      for (final p in orderedProvs) {
+        for (final m in p.cleanModels) {
+          if (!pool.any((x) => x.providerId == p.id && x.model == m.slug)) {
+            pool.add((
+              providerId: p.id,
+              model: m.slug,
+              effort: p.defaultEffortForModel(m.slug),
+            ));
+          }
+        }
+      }
+    }
+    if (pool.isEmpty) return;
+
+    for (int i = 0; i < buildDraftTeam.length; i++) {
+      final pick = pool[i % pool.length];
+      final m = buildDraftTeam[i];
+      m.providerId = pick.providerId;
+      m.model = pick.model;
+      if (pick.effort.isNotEmpty) m.effort = pick.effort;
+    }
+    scheduleSaveProjectConfig();
+    showToast('已按本机可用模型混编团队', '共分配 ${pool.length} 组可用模型', 'success');
     notifyListeners();
   }
 

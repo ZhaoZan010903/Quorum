@@ -35,6 +35,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
   String _selectedRunNodeId = '';
   String _stageFilterRole = '';
   String _feedCategory = 'all'; // all | green | debate | consensus
+  bool _expandDagGraph = false;
   final Set<String> _expandedMsgIds = {};
   String _selectedFilePath = '';
   String _selectedFileContent = '';
@@ -161,97 +162,82 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // ── Ant Design X Welcome Hero (Awaken Phase) ──
+                    // ── Orca-Calm Welcome Header + CC-haha Live AI-Chan Cast Dock ──
                     QuorumEntrance(
                       offsetY: 10,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(QuorumRadius.lg),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              c.accent.withValues(alpha: 0.08),
-                              c.brandTeal.withValues(alpha: 0.06),
-                              c.bgSurface,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: c.bgSurface,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: c.borderStrong),
+                                ),
+                                alignment: Alignment.center,
+                                child: const QuorumLogoMark(size: 26),
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 5,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          '描述你想构建的软件',
+                                          style: TextStyle(
+                                            fontSize: QuorumType.display,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.4,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                        if (proj != null)
+                                          QuorumPill(
+                                            label: proj.name,
+                                            icon: Icons.folder_outlined,
+                                          ),
+                                        QuorumPill(
+                                          label:
+                                              '${s.buildDraftTeam.length} 位 AI 成员就绪',
+                                          dotColor: c.success,
+                                          bg: c.successSoft,
+                                          fg: c.success,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      isLeaderAuto
+                                          ? '多角色并发圆桌讨论 → 亮绿灯达成共识 → Leader 终局拍板锁定契约 → 并行开发与自动质检交付。'
+                                          : '按你编排的 DAG 流程图执行：支持前后端同步并行、多轮绿灯共识、Leader 补写提示词与自动回环。',
+                                      style: TextStyle(
+                                        fontSize: QuorumType.caption,
+                                        height: 1.48,
+                                        color: c.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
-                          border: Border.all(
-                              color: c.accent.withValues(alpha: 0.16)),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: c.bgSurface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: c.border),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: c.accent.withValues(alpha: 0.12),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: const QuorumLogoMark(size: 30),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        '描述你想构建的软件',
-                                        style: TextStyle(
-                                          fontSize: 21,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -0.4,
-                                          color: c.textPrimary,
-                                        ),
-                                      ),
-                                      if (proj != null)
-                                        QuorumPill(
-                                          label: proj.name,
-                                          icon: Icons.folder_outlined,
-                                        ),
-                                      QuorumPill(
-                                        label:
-                                            '${s.buildDraftTeam.length} 位 AI 成员就绪',
-                                        dotColor: c.success,
-                                        bg: c.successSoft,
-                                        fg: c.success,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    isLeaderAuto
-                                        ? '多角色并发圆桌讨论 → 亮绿灯达成共识 → Leader 终局拍板锁定接口契约 → 前后端并行开发与自动质检交付。'
-                                        : '按你编排的 DAG 流程图执行：支持前后端同步并行、多轮绿灯共识、Leader 自动补写提示词与自动验收回环。',
-                                    style: TextStyle(
-                                      fontSize: 12.6,
-                                      height: 1.48,
-                                      color: c.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          if (s.aiChanTheaterMode &&
+                              s.buildDraftTeam.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _buildHomeCastDock(context, c, s),
                           ],
-                        ),
+                        ],
                       ),
                     ),
 
@@ -810,7 +796,8 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                                     for (final m in s.buildDraftTeam)
                                       QuorumPill(
                                         label: m.isLeader
-                                            ? 'Leader · ${m.roleTitle}'
+                                            ? AiChanRegistry.formatLeaderTitle(
+                                                m.roleTitle)
                                             : m.roleTitle,
                                         bg: m.isLeader
                                             ? c.brandTealSoft
@@ -1053,7 +1040,7 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
         else if (nodes.isNotEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(22, 11, 22, 12),
+            padding: const EdgeInsets.fromLTRB(20, 9, 20, 9),
             decoration: BoxDecoration(
               color: c.bgApp,
               border: Border(bottom: BorderSide(color: c.border)),
@@ -1066,33 +1053,137 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(Icons.auto_awesome_outlined,
-                          size: 13.5, color: c.brandTeal),
+                          size: 13, color: c.brandTeal),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           'Leader 流程编排依据：${run.workflowRationale}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 11.6,
-                              height: 1.4,
+                              fontSize: QuorumType.caption,
+                              height: 1.38,
                               color: c.textSecondary),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 8),
                 ],
-                QuorumFlowchartCanvas(
-                  nodes: nodes,
-                  team: run.team,
-                  nodeRuns: run.nodeRuns,
-                  selectedNodeId: _selectedRunNodeId,
-                  showAiChan: s.aiChanTheaterMode,
-                  onSelectNode: (n) => setState(() {
-                    _selectedRunNodeId = n.id;
-                    _stageFilterRole = '';
-                    _runViewTab = 0;
-                  }),
+                // Compact 1-line Orca Pipeline Step Strip + on-demand full DAG toggle
+                Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (int i = 0; i < nodes.length; i++) ...[
+                              Builder(
+                                builder: (_) {
+                                  final n = nodes[i];
+                                  final nr = run.nodeRuns
+                                      .where((r) => r.nodeId == n.id)
+                                      .firstOrNull;
+                                  final st = nr?.status ??
+                                      (n.enabled ? 'pending' : 'skipped');
+                                  final selected = n.id == _selectedRunNodeId;
+                                  final dotCol = switch (st) {
+                                    'passed' => c.success,
+                                    'running' => c.accent,
+                                    'waiting_gate' || 'looping' => c.warning,
+                                    'failed' => c.danger,
+                                    _ => c.textMuted,
+                                  };
+                                  return QuorumPressable(
+                                    onTap: () => setState(() {
+                                      _selectedRunNodeId = n.id;
+                                      _stageFilterRole = '';
+                                      _runViewTab = 0;
+                                    }),
+                                    child: AnimatedContainer(
+                                      duration: QuorumMotion.fast,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? c.bgSurface
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(
+                                            QuorumRadius.sm),
+                                        border: Border.all(
+                                          color: selected
+                                              ? c.borderStrong
+                                              : c.border,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          QuorumStatusDot(
+                                            color: dotCol,
+                                            pulse: st == 'running',
+                                            size: 6.5,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '0${i + 1} ${n.name}',
+                                            style: TextStyle(
+                                              fontSize: QuorumType.caption,
+                                              fontWeight: selected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                              color: selected
+                                                  ? c.textPrimary
+                                                  : c.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              if (i < nodes.length - 1)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Icon(Icons.chevron_right_rounded,
+                                      size: 14, color: c.textMuted),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    QuorumButton(
+                      label: _expandDagGraph ? '收起流程图' : '展开流程图',
+                      icon: _expandDagGraph
+                          ? Icons.unfold_less_rounded
+                          : Icons.account_tree_outlined,
+                      compact: true,
+                      style: QuorumButtonStyle.ghost,
+                      onTap: () =>
+                          setState(() => _expandDagGraph = !_expandDagGraph),
+                    ),
+                  ],
                 ),
+                if (_expandDagGraph) ...[
+                  const SizedBox(height: 9),
+                  QuorumFlowchartCanvas(
+                    nodes: nodes,
+                    team: run.team,
+                    nodeRuns: run.nodeRuns,
+                    selectedNodeId: _selectedRunNodeId,
+                    showAiChan: s.aiChanTheaterMode,
+                    onSelectNode: (n) => setState(() {
+                      _selectedRunNodeId = n.id;
+                      _stageFilterRole = '';
+                      _runViewTab = 0;
+                    }),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1242,6 +1333,170 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     );
   }
 
+  Widget _buildHomeCastDock(
+      BuildContext context, QuorumColors c, QuorumStore s) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: c.bgApp,
+        borderRadius: BorderRadius.circular(QuorumRadius.md),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.groups_2_outlined, size: 14, color: c.brandTeal),
+              const SizedBox(width: 6),
+              Text(
+                '当前出阵阵容 · ${s.activeTeamDisplayName}',
+                style: TextStyle(
+                  fontSize: QuorumType.caption,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              QuorumPressable(
+                onTap: s.openTeam,
+                child: Text(
+                  '进入空间编排舞台 →',
+                  style: TextStyle(
+                    fontSize: QuorumType.badge,
+                    fontWeight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final m in s.buildDraftTeam)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Builder(
+                      builder: (ctx) {
+                        final p = AiChanRegistry.forMember(m,
+                            team: s.buildDraftTeam);
+                        final tint = p.accentFor(ctx);
+                        return QuorumPressable(
+                          onTap: s.openTeam,
+                          scaleDown: 0.98,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+                            decoration: BoxDecoration(
+                              color: c.bgSurface,
+                              borderRadius:
+                                  BorderRadius.circular(QuorumRadius.sm),
+                              border: Border.all(
+                                color: m.isLeader
+                                    ? tint.withValues(alpha: 0.45)
+                                    : c.border,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black
+                                      .withValues(alpha: isDark ? 0.16 : 0.03),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AiChanStandPortrait(
+                                  profile: p,
+                                  height: 46,
+                                  highlighted: m.isLeader,
+                                ),
+                                const SizedBox(width: 8),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (m.isLeader) ...[
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  tint.withValues(alpha: 0.16),
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                            ),
+                                            child: Text(
+                                              'LEADER',
+                                              style: kMonoStyle.copyWith(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w700,
+                                                color: tint,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 5),
+                                        ],
+                                        Text(
+                                          m.roleTitle,
+                                          style: TextStyle(
+                                            fontSize: QuorumType.caption,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          p.name,
+                                          style: TextStyle(
+                                            fontSize: QuorumType.badge,
+                                            fontWeight: FontWeight.w600,
+                                            color: tint,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          m.model.isNotEmpty
+                                              ? m.model
+                                              : m.providerId,
+                                          style: kMonoStyle.copyWith(
+                                            fontSize: 10.5,
+                                            color: c.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildNodeDetailPane(
       BuildContext context, QuorumColors c, QuorumStore s, WishRun run) {
     final node = run.workflowNodes
@@ -1256,46 +1511,97 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
     final nodeIsRunning =
         run.status == 'running' && activeNr?.status == 'running';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 980),
-          child: Column(
+    // True CC-haha 2-Column Command Theater: pinned Left AI-Chan Stage + scrollable Right Orca Feed
+    return LayoutBuilder(
+      builder: (ctx, box) {
+        final split = s.aiChanTheaterMode && box.maxWidth >= 680;
+        if (node.kind == 'roundtable') {
+          final rtMsgs = _messagesForNode(run.messages, node, 'roundtable');
+          final cast = node.participantRoles.isNotEmpty
+              ? node.participantRoles
+                  .map((rk) =>
+                      run.team.where((m) => m.roleKey == rk).firstOrNull)
+                  .whereType<WishTeamMember>()
+                  .toList()
+              : run.team;
+          final filtered = _filterMessages(rtMsgs);
+
+          final feedBody = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (node.kind == 'roundtable') ...[
-                _sectionHeading(c, '${node.name} · 多轮圆桌讨论、亮绿灯共识与 Leader 拍板'),
+              _sectionHeading(c, '${node.name} · 多轮圆桌讨论、亮绿灯共识与 Leader 拍板'),
+              if (!split) ...[
                 const SizedBox(height: 8),
-                Builder(
-                  builder: (_) {
-                    final rtMsgs =
-                        _messagesForNode(run.messages, node, 'roundtable');
-                    final cast = node.participantRoles.isNotEmpty
-                        ? node.participantRoles
-                            .map((rk) => run.team
-                                .where((m) => m.roleKey == rk)
-                                .firstOrNull)
-                            .whereType<WishTeamMember>()
-                            .toList()
-                        : run.team;
-                    final filtered = _filterMessages(rtMsgs);
-                    return Column(
+                if (s.aiChanTheaterMode && cast.isNotEmpty)
+                  AiChanRoundtableStage(
+                    members: cast,
+                    allTeam: run.team,
+                    messages: rtMsgs,
+                    runStatus: run.status,
+                    selectedRoleTitle: _stageFilterRole,
+                    onSelectRole: (r) => setState(() => _stageFilterRole = r),
+                  )
+                else
+                  _buildRoundtableGreenLightBoard(c, run, node, rtMsgs),
+              ],
+              if (!split &&
+                  (node.assignReason.isNotEmpty ||
+                      node.workerPrompt.isNotEmpty)) ...[
+                const SizedBox(height: 10),
+                _buildNodeBriefBox(
+                  c,
+                  title: 'Leader 圆桌议题指示',
+                  reason: node.assignReason,
+                  prompt: node.workerPrompt,
+                ),
+              ],
+              if (rtMsgs.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _buildFeedFilterBar(c, rtMsgs.length, filtered.length),
+              ],
+              const SizedBox(height: 10),
+              for (int i = 0; i < filtered.length; i++)
+                _buildMessageCard(
+                  context,
+                  c,
+                  s,
+                  run,
+                  filtered[i],
+                  isLatest: i == filtered.length - 1,
+                ),
+              if (rtMsgs.isEmpty)
+                nodeIsRunning
+                    ? const QuorumThinkingIndicator(
+                        label: 'AI 娘成员正在并发思考并组织第一轮独立观点...',
+                      )
+                    : _emptyHint(c, '等待圆桌节点执行...')
+              else if (filtered.isEmpty)
+                _emptyHint(c, '当前筛选条件下暂无发言，点击「全部」查看全部讨论。'),
+            ],
+          );
+
+          if (split && cast.isNotEmpty) {
+            final stageW =
+                (box.maxWidth * 0.43).clamp(300.0, 480.0);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: stageW,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 20),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (s.aiChanTheaterMode && cast.isNotEmpty)
-                          AiChanRoundtableStage(
-                            members: cast,
-                            allTeam: run.team,
-                            messages: rtMsgs,
-                            runStatus: run.status,
-                            selectedRoleTitle: _stageFilterRole,
-                            onSelectRole: (r) =>
-                                setState(() => _stageFilterRole = r),
-                          )
-                        else
-                          _buildRoundtableGreenLightBoard(
-                              c, run, node, rtMsgs),
+                        AiChanRoundtableStage(
+                          members: cast,
+                          allTeam: run.team,
+                          messages: rtMsgs,
+                          runStatus: run.status,
+                          selectedRoleTitle: _stageFilterRole,
+                          onSelectRole: (r) =>
+                              setState(() => _stageFilterRole = r),
+                        ),
                         if (node.assignReason.isNotEmpty ||
                             node.workerPrompt.isNotEmpty) ...[
                           const SizedBox(height: 10),
@@ -1306,116 +1612,356 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                             prompt: node.workerPrompt,
                           ),
                         ],
-                        if (rtMsgs.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          _buildFeedFilterBar(c, rtMsgs.length, filtered.length),
-                        ],
-                        const SizedBox(height: 10),
-                        for (int i = 0; i < filtered.length; i++)
-                          _buildMessageCard(
-                            context,
-                            c,
-                            s,
-                            run,
-                            filtered[i],
-                            isLatest: i == filtered.length - 1,
-                          ),
-                        if (rtMsgs.isEmpty)
-                          nodeIsRunning
-                              ? const QuorumThinkingIndicator(
-                                  label: 'AI 娘成员正在并发思考并组织第一轮独立观点...',
-                                )
-                              : _emptyHint(c, '等待圆桌节点执行...')
-                        else if (filtered.isEmpty)
-                          _emptyHint(c, '当前筛选条件下暂无发言，点击「全部」查看全部讨论。'),
                       ],
+                    ),
+                  ),
+                ),
+                Container(width: 1, color: c.border),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 20, 24),
+                    child: feedBody,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: feedBody,
+              ),
+            ),
+          );
+        }
+
+        // Non-roundtable nodes: optional pinned Left Mission Cast Stage in Theater Mode
+        final detailContent = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (node.kind == 'leader_plan') ...[
+              if (run.blueprint != null) ...[
+                _buildBlueprintCard(c, run.blueprint!),
+                const SizedBox(height: 12),
+              ],
+              _sectionHeading(c, '任务派工单与专属提示词（${run.modules.length} 个模块）'),
+              const SizedBox(height: 10),
+              if (run.modules.isEmpty)
+                nodeIsRunning
+                    ? const QuorumThinkingIndicator(
+                        label: 'Leader 正在整理共识、拆解蓝图并为各 Worker 编写专属提示词...',
+                      )
+                    : _emptyHint(c, '等待 Leader 整理共识、拆解蓝图并为各 Worker 编写专属提示词...')
+              else
+                for (final mod in run.modules)
+                  _buildModuleCard(context, c, s, run, mod),
+            ] else if (node.kind == 'parallel_dev') ...[
+              _sectionHeading(c, '并行开发模块进度（${run.modules.length}）'),
+              const SizedBox(height: 10),
+              if (run.modules.isEmpty)
+                nodeIsRunning
+                    ? const QuorumThinkingIndicator(
+                        label: '并行开发分支正在生成模块代码...',
+                      )
+                    : _emptyHint(c, '等待并行开发节点执行...')
+              else
+                for (final mod in run.modules)
+                  _buildModuleCard(context, c, s, run, mod),
+            ] else if (node.kind == 'agent_step') ...[
+              _sectionHeading(
+                c,
+                '${node.name} · ${node.participantRoles.length > 1 ? '多人协作执行记录' : '专员执行记录'}',
+              ),
+              if (node.assignReason.isNotEmpty ||
+                  node.workerPrompt.isNotEmpty ||
+                  node.participantRoles.length > 1) ...[
+                const SizedBox(height: 8),
+                _buildNodeBriefBox(
+                  c,
+                  title: 'Leader 派工与提示词',
+                  reason: node.assignReason,
+                  prompt: node.workerPrompt,
+                  collaborators: node.participantRoles
+                      .map((rk) => run.team
+                              .where((m) => m.roleKey == rk)
+                              .firstOrNull
+                              ?.roleTitle ??
+                          rk)
+                      .toList(),
+                ),
+              ],
+              const SizedBox(height: 10),
+              ..._messagesForNode(run.messages, node, 'integrating').map(
+                  (m) => _buildMessageCard(context, c, s, run, m,
+                      isLatest: true)),
+              if (_messagesForNode(run.messages, node, 'integrating').isEmpty)
+                nodeIsRunning
+                    ? QuorumThinkingIndicator(
+                        label: '「${node.name}」正在思考并执行任务...',
+                      )
+                    : _emptyHint(c, '等待节点执行...'),
+            ] else if (node.kind == 'verify_gate') ...[
+              _sectionHeading(
+                  c, '${node.name} · 质量检验与打回闭环（${run.qaRounds.length} 轮）'),
+              const SizedBox(height: 10),
+              if (run.qaRounds.isEmpty)
+                nodeIsRunning
+                    ? const QuorumThinkingIndicator(
+                        label: '质量检验与静态/AI 评审正在执行...',
+                      )
+                    : _emptyHint(c, '等待质量检验节点执行...')
+              else
+                for (final qa in run.qaRounds) _buildQaRoundCard(c, qa),
+            ] else ...[
+              _sectionHeading(c, '${node.name} · 人工审阅闸门'),
+              const SizedBox(height: 10),
+              _emptyHint(
+                  c,
+                  node.instruction.isNotEmpty
+                      ? node.instruction
+                      : '该节点用于人工审阅产出并决定放行或打回。'),
+            ],
+          ],
+        );
+
+        if (split) {
+          final actors = _actorsForRunNode(node, run.team);
+          final stageW = (box.maxWidth * 0.34).clamp(248.0, 360.0);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: stageW,
+                child: _buildNodeMissionStage(
+                  context,
+                  c,
+                  node,
+                  activeNr,
+                  actors,
+                  run.team,
+                  nodeIsRunning,
+                ),
+              ),
+              Container(width: 1, color: c.border),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 20, 24),
+                  child: detailContent,
+                ),
+              ),
+            ],
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 980),
+              child: detailContent,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<WishTeamMember> _actorsForRunNode(
+      WishWorkflowNode node, List<WishTeamMember> team) {
+    if (team.isEmpty) return const [];
+    final keys = <String>[
+      ...node.participantRoles,
+      if (node.assigneeRole.isNotEmpty) node.assigneeRole,
+      if (node.fixRole.isNotEmpty) node.fixRole,
+    ];
+    final matched = <WishTeamMember>[];
+    for (final rk in keys) {
+      final m = team.where((t) => t.roleKey == rk).firstOrNull;
+      if (m != null && !matched.any((x) => x.roleKey == m.roleKey)) {
+        matched.add(m);
+      }
+    }
+    if (matched.isNotEmpty) return matched;
+    if (node.kind == 'leader_plan') {
+      final l = team.where((m) => m.isLeader).firstOrNull;
+      if (l != null) return [l];
+    }
+    return team.take(3).toList();
+  }
+
+  Widget _buildNodeMissionStage(
+    BuildContext context,
+    QuorumColors c,
+    WishWorkflowNode node,
+    WishWorkflowNodeRun? nr,
+    List<WishTeamMember> actors,
+    List<WishTeamMember> allTeam,
+    bool isRunning,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final st = nr?.status ?? (node.enabled ? 'pending' : 'skipped');
+    final mood = AiChanRegistry.moodForStance(st);
+    final meta = workflowNodeMeta(c, node.kind);
+
+    return Container(
+      color: c.bgApp,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                QuorumPill(
+                  label: meta.shortLabel,
+                  icon: meta.icon,
+                  bg: meta.soft,
+                  fg: meta.color,
+                ),
+                const Spacer(),
+                QuorumStatusDot(
+                  color: switch (st) {
+                    'passed' => c.success,
+                    'running' => c.accent,
+                    'failed' => c.danger,
+                    _ => c.textMuted,
+                  },
+                  pulse: isRunning,
+                  size: 7,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  switch (st) {
+                    'passed' => '已通过',
+                    'running' => '执行中',
+                    'failed' => '异常',
+                    'waiting_gate' => '待审批',
+                    _ => '待执行',
+                  },
+                  style: TextStyle(
+                    fontSize: QuorumType.caption,
+                    fontWeight: FontWeight.w600,
+                    color: c.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              node.name,
+              style: TextStyle(
+                fontSize: QuorumType.title,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+            ),
+            if (nr?.verdict.isNotEmpty == true) ...[
+              const SizedBox(height: 5),
+              Text(
+                nr!.verdict,
+                style: TextStyle(
+                  fontSize: QuorumType.caption,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            for (final actor in actors)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Builder(
+                  builder: (ctx) {
+                    final p = AiChanRegistry.forMember(actor, team: allTeam);
+                    final tint = p.accentFor(ctx);
+                    return Container(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      decoration: BoxDecoration(
+                        color: c.bgSurface,
+                        borderRadius: BorderRadius.circular(QuorumRadius.md),
+                        border: Border.all(
+                          color: isRunning
+                              ? tint.withValues(alpha: 0.55)
+                              : c.border,
+                        ),
+                        boxShadow: isRunning
+                            ? [
+                                BoxShadow(
+                                  color: tint.withValues(
+                                      alpha: isDark ? 0.2 : 0.1),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          AiChanStandPortrait(
+                            profile: p,
+                            height: 74,
+                            highlighted: isRunning,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    AiChanAvatar(
+                                      profile: p,
+                                      mood: mood,
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: QuorumType.badge,
+                                          fontWeight: FontWeight.w700,
+                                          color: tint,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  actor.roleTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: QuorumType.control,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${actor.providerId} / ${actor.model.isNotEmpty ? actor.model : '默认'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kMonoStyle.copyWith(
+                                    fontSize: 10.5,
+                                    color: c.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),
-              ] else if (node.kind == 'leader_plan') ...[
-                if (run.blueprint != null) ...[
-                  _buildBlueprintCard(c, run.blueprint!),
-                  const SizedBox(height: 12),
-                ],
-                _sectionHeading(c, '任务派工单与专属提示词（${run.modules.length} 个模块）'),
-                const SizedBox(height: 10),
-                if (run.modules.isEmpty)
-                  nodeIsRunning
-                      ? const QuorumThinkingIndicator(
-                          label: 'Leader 正在整理共识、拆解蓝图并为各 Worker 编写专属提示词...',
-                        )
-                      : _emptyHint(c, '等待 Leader 整理共识、拆解蓝图并为各 Worker 编写专属提示词...')
-                else
-                  for (final mod in run.modules)
-                    _buildModuleCard(context, c, s, run, mod),
-              ] else if (node.kind == 'parallel_dev') ...[
-                _sectionHeading(c, '并行开发模块进度（${run.modules.length}）'),
-                const SizedBox(height: 10),
-                if (run.modules.isEmpty)
-                  nodeIsRunning
-                      ? const QuorumThinkingIndicator(
-                          label: '并行开发分支正在生成模块代码...',
-                        )
-                      : _emptyHint(c, '等待并行开发节点执行...')
-                else
-                  for (final mod in run.modules)
-                    _buildModuleCard(context, c, s, run, mod),
-              ] else if (node.kind == 'agent_step') ...[
-                _sectionHeading(
-                  c,
-                  '${node.name} · ${node.participantRoles.length > 1 ? '多人协作执行记录' : '专员执行记录'}',
-                ),
-                if (node.assignReason.isNotEmpty ||
-                    node.workerPrompt.isNotEmpty ||
-                    node.participantRoles.length > 1) ...[
-                  const SizedBox(height: 8),
-                  _buildNodeBriefBox(
-                    c,
-                    title: 'Leader 派工与提示词',
-                    reason: node.assignReason,
-                    prompt: node.workerPrompt,
-                    collaborators: node.participantRoles
-                        .map((rk) => run.team
-                                .where((m) => m.roleKey == rk)
-                                .firstOrNull
-                                ?.roleTitle ??
-                            rk)
-                        .toList(),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                ..._messagesForNode(run.messages, node, 'integrating')
-                    .map((m) => _buildMessageCard(context, c, s, run, m,
-                        isLatest: true)),
-                if (_messagesForNode(run.messages, node, 'integrating').isEmpty)
-                  nodeIsRunning
-                      ? QuorumThinkingIndicator(
-                          label: '「${node.name}」正在思考并执行任务...',
-                        )
-                      : _emptyHint(c, '等待节点执行...'),
-              ] else if (node.kind == 'verify_gate') ...[
-                _sectionHeading(
-                    c, '${node.name} · 质量检验与打回闭环（${run.qaRounds.length} 轮）'),
-                const SizedBox(height: 10),
-                if (run.qaRounds.isEmpty)
-                  nodeIsRunning
-                      ? const QuorumThinkingIndicator(
-                          label: '质量检验与静态/AI 评审正在执行...',
-                        )
-                      : _emptyHint(c, '等待质量检验节点执行...')
-                else
-                  for (final qa in run.qaRounds) _buildQaRoundCard(c, qa),
-              ] else ...[
-                _sectionHeading(c, '${node.name} · 人工审阅闸门'),
-                const SizedBox(height: 10),
-                _emptyHint(
-                    c,
-                    node.instruction.isNotEmpty
-                        ? node.instruction
-                        : '该节点用于人工审阅产出并决定放行或打回。'),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
