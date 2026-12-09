@@ -50,59 +50,70 @@ Future<BackendConnection> startBackend() async {
 
   final bin = _locateEngineBinary();
   if (bin == null) {
-    throw StateError('未找到本地引擎 Quorum.exe，请先运行 build.ps1 完成构建。');
+    throw StateError('未找到本地引擎 quorum_engine.exe，请先运行 build.ps1 完成构建。');
+  }
+
+  // Use an atomic handshake file + --parent-pid kernel watchdog so Windows GUI
+  // sidecars never hit overlapped-pipe errors and always auto-exit with Quorum.exe.
+  final hsPath =
+      '${Directory.systemTemp.path}${Platform.pathSeparator}quorum_hs_${pid}_${DateTime.now().millisecondsSinceEpoch}.json';
+  final hsFile = File(hsPath);
+  if (hsFile.existsSync()) {
+    try {
+      hsFile.deleteSync();
+    } catch (_) {}
   }
 
   final proc = await Process.start(
     bin,
-    const ['--sidecar', '--port', '0'],
+    [
+      '--sidecar',
+      '--port',
+      '0',
+      '--parent-pid',
+      '$pid',
+      '--handshake-file',
+      hsPath,
+    ],
     runInShell: false,
+    mode: ProcessStartMode.detached,
   );
   _sidecarProcess = proc;
 
-  final completer = Completer<BackendConnection>();
-  final sub = proc.stdout
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .listen((line) {
-    if (completer.isCompleted) return;
-    final trimmed = line.trim();
-    if (!trimmed.startsWith('{')) return;
-    try {
-      final json = jsonDecode(trimmed) as Map<String, dynamic>;
-      if (json['ready'] == true) {
-        completer.complete(
-          BackendConnection(
-            baseUrl: (json['url'] ?? '').toString(),
-            token: (json['token'] ?? '').toString(),
-            isManagedSidecar: true,
-          ),
-        );
-      }
-    } catch (_) {}
-  });
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (DateTime.now().isBefore(deadline)) {
+    if (hsFile.existsSync()) {
+      try {
+        final raw = hsFile.readAsStringSync().trim();
+        if (raw.startsWith('{')) {
+          final json = jsonDecode(raw) as Map<String, dynamic>;
+          if (json['ready'] == true) {
+            try {
+              hsFile.deleteSync();
+            } catch (_) {}
+            return BackendConnection(
+              baseUrl: (json['url'] ?? '').toString(),
+              token: (json['token'] ?? '').toString(),
+              isManagedSidecar: true,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+  }
 
-  proc.stderr.transform(utf8.decoder).listen((_) {});
-
-  final conn = await completer.future.timeout(
-    const Duration(seconds: 15),
-    onTimeout: () {
-      proc.kill();
-      throw TimeoutException('启动 Quorum.exe 握手超时');
-    },
-  );
-  // Keep stdout drained so child process buffer never blocks
-  sub.onData((_) {});
-  return conn;
+  try {
+    hsFile.deleteSync();
+  } catch (_) {}
+  proc.kill();
+  throw TimeoutException('启动 quorum_engine.exe 握手超时');
 }
 
 Future<void> stopBackend() async {
   final proc = _sidecarProcess;
   _sidecarProcess = null;
   if (proc != null) {
-    try {
-      await proc.stdin.close();
-    } catch (_) {}
     proc.kill();
   }
 }
